@@ -1,0 +1,86 @@
+"""公开发布文档与代码的一致性约束。
+
+架构图、工具登记和统计底稿不进入公开发布。这里只守护会随仓库发布的说明：
+产品说明覆盖全部工具名，README 不写会过期的计数，相对链接指向真实文件。
+"""
+from __future__ import annotations
+
+import pathlib
+import re
+
+import pytest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+README = REPO_ROOT / "README.md"
+README_EN = REPO_ROOT / "README.en.md"
+GUIDE = REPO_ROOT / "docs" / "guide" / "product-guide.md"
+GUIDE_EN = REPO_ROOT / "docs" / "guide" / "product-guide.en.md"
+PUBLISHED = (
+    README,
+    README_EN,
+    GUIDE,
+    GUIDE_EN,
+    REPO_ROOT / "docs" / "guide" / "README.md",
+    REPO_ROOT / "docs" / "guide" / "README.en.md",
+    REPO_ROOT / "docs" / "guide" / "develop.md",
+    REPO_ROOT / "docs" / "guide" / "develop.en.md",
+    REPO_ROOT / "docs" / "guide" / "project-profile.md",
+    REPO_ROOT / "docs" / "guide" / "project-profile.en.md",
+    REPO_ROOT / "docs" / "guide" / "spec.md",
+    REPO_ROOT / "docs" / "guide" / "spec.en.md",
+    REPO_ROOT / "frontend" / "README.md",
+    REPO_ROOT / "frontend" / "README.en.md",
+    REPO_ROOT / "spec" / "README.md",
+    REPO_ROOT / "spec" / "README.en.md",
+)
+
+_VOLATILE_COUNT = re.compile(r"\d+\s*(项\b|passed|类统计方法)")
+
+
+def _read(path: pathlib.Path) -> str:
+    assert path.exists(), f"文档尚未创建：{path.relative_to(REPO_ROOT)}"
+    return path.read_text(encoding="utf-8")
+
+
+def _registered_tools() -> set[str]:
+    from medsta.stats import registry
+
+    return {spec.name for spec in registry.all_tools()}
+
+
+def test_readme_has_no_volatile_counts() -> None:
+    """README 不写具体测试计数或方法类数，避免再次过期。"""
+    for path in (README, README_EN):
+        offenders = _VOLATILE_COUNT.findall(_read(path))
+        assert offenders == [], f"{path.name} 出现易过期计数：{offenders}"
+
+
+def test_doc_links_resolve() -> None:
+    """公开发布文档中的相对链接必须指向真实文件。"""
+    broken: list[str] = []
+    for path in PUBLISHED:
+        text = _read(path)
+        for target in re.findall(r"\]\(([^)#:]+?)\)", text):
+            if target.startswith(("http", "mailto")):
+                continue
+            candidate = (path.parent / target).resolve()
+            if not candidate.exists():
+                broken.append(f"{path.relative_to(REPO_ROOT)} -> {target}")
+
+    assert broken == []
+
+
+@pytest.mark.parametrize("path", [GUIDE, GUIDE_EN])
+def test_product_guide_covers_all_tools(path: pathlib.Path) -> None:
+    """产品说明的能力名单必须覆盖全部工具。"""
+    text = _read(path)
+    missing = [name for name in sorted(_registered_tools()) if f"`{name}`" not in text]
+
+    assert missing == [], f"{path.name} 未覆盖：{missing}"
+
+
+@pytest.mark.parametrize("phrase", ["12 类统计方法", "后端 200 项", "前端 35 项"])
+def test_no_deprecated_phrasing(phrase: str) -> None:
+    """已过期的表述不得出现在公开发布文档里。"""
+    for path in (README, README_EN, GUIDE, GUIDE_EN):
+        assert phrase not in _read(path), f"{path.name} 仍含过期表述「{phrase}」"
