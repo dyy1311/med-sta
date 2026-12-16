@@ -187,13 +187,28 @@ def descriptive_stats(df: pd.DataFrame, step: Any, params: dict) -> dict:
                 for key, frame in df.groupby(group_by, sort=False)
             }
         columns[column] = entry
-        rows.append({"column": column, **{key: entry.get(key) for key in _TABLE_COLUMNS if key != "column"}})
+        if group_by and group_by in df.columns:
+            rows.append(_descriptive_row(column, entry, "全部"))
+            for group_name, group_entry in entry["groups"].items():
+                rows.append(_descriptive_row(column, group_entry, str(group_name)))
+        else:
+            rows.append(_descriptive_row(column, entry, None))
 
+    table_columns = ["column", "group", *[key for key in _TABLE_COLUMNS if key != "column"]]
+    if not group_by or group_by not in df.columns:
+        table_columns = list(_TABLE_COLUMNS)
     return {
         "columns": columns,
-        "table": {"columns": list(_TABLE_COLUMNS), "rows": rows},
+        "table": {"columns": table_columns, "rows": rows},
         "method_note": METHOD_NOTES["descriptive_stats"],
     }
+
+
+def _descriptive_row(column: str, entry: dict, group: str | None) -> dict:
+    row = {"column": column, **{key: entry.get(key) for key in _TABLE_COLUMNS if key != "column"}}
+    if group is not None:
+        row["group"] = group
+    return row
 
 
 _PERCENTAGES = (90, 95, 99)

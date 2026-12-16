@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, ChevronDown, CloudUpload, Eraser, FileSpreadsheet, Inbox, Plus } from "lucide-react";
 import type { ExecutionReport, PlotStyle, ReportStep, WorkspaceTab } from "../types";
-import { withToken } from "../api/client";
+import { authHeaders, withToken } from "../api/client";
 import { CHART_OPTIONS } from "../chat/chartOptions";
 import ClearOutputsDialog from "../components/ClearOutputsDialog";
 import ResizeHandle from "../components/ResizeHandle";
@@ -123,6 +123,24 @@ export default function WorkspacePanel({
   const [paneH, setPaneH] = useState<{ importH: number; chartH: number; tableH: number } | null>(
     null
   );
+  const [toolCharts, setToolCharts] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/capabilities", { headers: authHeaders() })
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(String(resp.status)))))
+      .then((payload: { tools?: { name: string; charts?: string[] }[] }) => {
+        if (cancelled) return;
+        const next: Record<string, string[]> = {};
+        for (const tool of payload.tools ?? []) {
+          next[tool.name] = (tool.charts ?? []).filter((chart) => chart && chart !== "none");
+        }
+        setToolCharts(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const dragRef = useRef<{
     kind: "import" | "chart";
     startY: number;
@@ -457,10 +475,11 @@ export default function WorkspacePanel({
                     caption={title}
                     cacheRev={plotRev}
                     chartType={chartType}
+                    chartChoices={toolCharts[method] ?? (chartType ? [chartType] : [])}
                     plotStyle={plotStyle}
                     onRestyle={
                       restylable && onRestyleChart && chartType && chartType !== "none"
-                        ? (style) => onRestyleChart(stepIndex, chartType, style, method)
+                        ? (style, nextType) => onRestyleChart(stepIndex, nextType, style, method)
                         : undefined
                     }
                     extraFormats={["JPG", "PDF", "TIF"].map((label) => ({

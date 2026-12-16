@@ -33,8 +33,9 @@ backend/data/
 logs/
 *.sqlite3
 
-# 大文件（教材 PDF 31MB，仅本地参考，不入库）
+# 大文件与教材全文（仅本地参考，不入库）
 docs/*.pdf
+docs/Medical_Statistics_LiKang_8ed_demo.clean.md
 
 # IDE / 系统
 .idea/

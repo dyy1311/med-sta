@@ -30,28 +30,33 @@ def test_every_skill_is_complete() -> None:
 
 
 def test_select_skills_by_request_keywords() -> None:
-    """B10: 诉求关键词决定注入哪几条（生存/缺失/多组/两组各自命中）。"""
-    survival = {skill.key for skill in select_skills("比较两组患者的总生存期与复发情况")}
-    assert "survival" in survival
+    """B10: 诉求关键词决定注入哪一段（命中最高的一条）。"""
+    survival = select_skills("比较两组患者的总生存期与复发情况")
+    assert [skill.key for skill in survival] == ["survival"]
 
-    missing = {skill.key for skill in select_skills("数据缺失很多，要不要插补")}
-    assert "missing_data" in missing
+    missing = select_skills("数据缺失很多，要不要插补")
+    assert [skill.key for skill in missing] == ["missing_data"]
 
-    multi = {skill.key for skill in select_skills("三组之间的方差分析怎么做")}
-    assert "continuous_multi_group" in multi
+    multi = select_skills("三组之间的方差分析怎么做")
+    assert [skill.key for skill in multi] == ["continuous_multi_group"]
+
+    two_group = select_skills("比较两组均数，要不要做 t检验")
+    assert [skill.key for skill in two_group] == ["continuous_two_group"]
+    assert "group_compare" in two_group[0].passage()
 
 
 def test_select_skills_falls_back_to_reporting() -> None:
-    """B10: 无关键词时给通用约束（报告规范 + 缺失数据），而不是空注入。"""
-    picked = {skill.key for skill in select_skills("帮我看看这个数据")}
-    assert "reporting_sampl" in picked
+    """B10: 无关键词时只注入 SAMPL 报告规范这一段。"""
+    picked = select_skills("帮我看看这个数据")
+    assert [skill.key for skill in picked] == ["reporting_sampl"]
 
 
-def test_digest_is_bounded() -> None:
-    """B10: 注入长度受限（不能挤占画像与工具目录）。"""
-    text = skills_for_request("生存分析 缺失 多重比较 样本量 配对 相关 回归 卡方", limit=12)
-    assert len(text) <= 1400
-    assert "\n- " in text or text.startswith("- ")
+def test_passage_is_one_block() -> None:
+    """B10: 注入的是一整段，不是多条压缩摘要。"""
+    text = skills_for_request("生存分析 缺失 多重比较 样本量 配对 相关 回归 卡方")
+    assert text.startswith("【相关与回归】")
+    assert text.count("【") == 1
+    assert "讨论时遵守" in text
 
 
 def test_prompt_injects_skills() -> None:
@@ -97,5 +102,7 @@ def test_prompt_injects_skills() -> None:
 
     info = captured["info"]
     assert "方法学要点" in info
-    assert "连续变量·两组比较" in info
-    assert "缺失数据" in info
+    assert "与工具目录冲突时以工具目录为准" in info
+    assert "【连续变量·两组比较】" in info
+    assert "group_compare" in info
+    assert "【缺失数据】" not in info

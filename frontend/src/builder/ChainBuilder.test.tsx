@@ -84,6 +84,7 @@ async function renderBuilder(props = {}, templates: unknown[] = []) {
   fetchSpy = mockFetch([
     { path: "/capabilities", method: "GET", respond: () => jsonResponse(TOOLS) },
     { path: "/templates", method: "GET", respond: () => jsonResponse({ templates }) },
+    { path: "/templates/builtin", method: "GET", respond: () => jsonResponse({ recipes: [] }) },
     {
       path: `/templates/${TPL_NAME_ENC}`,
       method: "PUT",

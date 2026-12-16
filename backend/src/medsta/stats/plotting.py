@@ -47,6 +47,41 @@ def _stars(p_value: float | None) -> str:
     return "***" if p_value < 0.001 else "**" if p_value < 0.01 else "*" if p_value < 0.05 else "ns"
 
 
+def _plot_odds_ratios(ax, odds_ratios: dict) -> None:
+    """Logistic 图画各因素 OR 与 95%CI。截距不是风险因素，不画。"""
+    items = [
+        (str(name), entry)
+        for name, entry in odds_ratios.items()
+        if str(name) != "const" and isinstance(entry, dict)
+    ]
+    if not items:
+        raise ValueError("Logistic 回归图需要各因素的 OR")
+    names = [name for name, _ in items]
+    centers = np.array([float(entry["odds_ratio"]) for _, entry in items], dtype=float)
+    low = np.array([float(entry["ci_low"]) for _, entry in items], dtype=float)
+    high = np.array([float(entry["ci_high"]) for _, entry in items], dtype=float)
+    y = np.arange(len(names))
+    # 对数轴上不能从 0 画柱：柱会铺满整条轴。OR 用点和置信区间，参照线在 1。
+    lower_err = np.maximum(0.0, centers - low)
+    upper_err = np.maximum(0.0, high - centers)
+    if np.all(low > 0):
+        ax.set_xscale("log")
+    ax.errorbar(
+        centers,
+        y,
+        xerr=[lower_err, upper_err],
+        fmt="o",
+        color="#3B5BDB",
+        ecolor="#3B5BDB",
+        capsize=3,
+        markersize=6,
+    )
+    ax.axvline(1.0, linestyle="--", color="#E03131", linewidth=1)
+    ax.set_yticks(y, names)
+    ax.set_ylim(-0.6, len(names) - 0.4)
+    ax.set_xlabel("OR（95%CI）")
+
+
 def _annotate_pairwise(ax, positions: list[str], pairs: list[dict], alpha: float) -> None:
     """在组间绘制比较线并标注星号/ns（最多 3 对，按校正后 p 升序）。"""
 
@@ -310,7 +345,10 @@ def render_chart(
     def order_of(names: list[str]) -> list[str]:
         return _order_names(names, order_spec, rename_spec) if order_spec else names
 
-    if chart == "histogram":
+    # 目标列允许为空：结局和协变量在 params 里，柱状图画 OR，不取 columns[0]
+    if step.method == "logistic_regression" and chart in ("bar", "grouped_bar"):
+        _plot_odds_ratios(ax, (result or {}).get("odds_ratios") or {})
+    elif chart == "histogram":
         series = pd.to_numeric(df[columns[0]], errors="coerce").dropna()
         group_col = params.get("group_by")
         if group_col and group_col in df.columns:

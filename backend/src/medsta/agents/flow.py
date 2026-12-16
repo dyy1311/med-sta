@@ -81,3 +81,31 @@ def plan_flow(plan: Any) -> dict:
         "order": _topological_order(nodes),
         "mermaid": _mermaid(nodes, edges),
     }
+
+
+def rerun_indexes(plan: Any, start: int) -> list[int]:
+    """失败后要重算的节点：该节点、图上依赖它的下游，以及会读到新数据表的后续节点。
+
+    缺省依赖仍由 plan_flow 补成「接在上一步之后」，所以没有分叉的链会带上后面的节点。
+    插补、清洗这类会改表的节点，后面的步骤即使没画依赖边，也会读到新表，因此一并重算。
+    """
+    from medsta.stats.registry import FRAME_METHODS
+
+    steps = list(getattr(plan, "steps", []) or [])
+    if not (0 <= start < len(steps)):
+        return []
+    flow = plan_flow(plan)
+    children: dict[int, list[int]] = {}
+    for edge in flow["edges"]:
+        children.setdefault(int(edge["from"]), []).append(int(edge["to"]))
+    closure: set[int] = set()
+    stack = [start]
+    while stack:
+        index = stack.pop()
+        if index in closure:
+            continue
+        closure.add(index)
+        stack.extend(children.get(index, []))
+    if steps[start].method in FRAME_METHODS:
+        closure.update(range(start, len(steps)))
+    return [index for index in flow["order"] if index in closure]

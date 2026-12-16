@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, FlaskConical, ListPlus, Pencil, Play, Trash2, Upload } from "lucide-react";
-import { authHeaders, withToken } from "../api/client";
+import { authHeaders, fetchBuiltinRecipes, matchChainRecipe, withToken } from "../api/client";
+import type { BuiltinRecipe } from "../api/client";
 import { COLUMN_TYPE_LABELS } from "../types";
 import type { PlotStyle } from "../types";
 import PlotStyleFields from "../components/PlotStyleFields";
@@ -45,6 +46,95 @@ interface TemplateView {
   steps: ChainStep[];
 }
 
+const FILTER_OPS = ["eq", "ne", "gt", "ge", "lt", "le", "between", "in", "isna", "notna"] as const;
+
+interface RowCondition {
+  column: string;
+  op: string;
+  value?: string;
+}
+
+function ConditionsEditor({
+  columns,
+  value,
+  onChange,
+}: {
+  columns: string[];
+  value: RowCondition[];
+  onChange: (next: RowCondition[]) => void;
+}) {
+  const rows = value.length > 0 ? value : [{ column: "", op: "eq", value: "" }];
+  const write = (next: RowCondition[]) => onChange(next);
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-1">
+          <select
+            aria-label={`筛选列 ${index + 1}`}
+            className="min-w-0 flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
+            value={row.column}
+            onChange={(event) => {
+              const next = [...rows];
+              next[index] = { ...row, column: event.target.value };
+              write(next);
+            }}
+          >
+            <option value="">选择列…</option>
+            {columns.map((column) => (
+              <option key={column} value={column}>
+                {column}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`筛选比较 ${index + 1}`}
+            className="w-16 rounded-lg border border-ink/10 bg-white px-1 py-1 text-xs"
+            value={row.op}
+            onChange={(event) => {
+              const next = [...rows];
+              next[index] = { ...row, op: event.target.value };
+              write(next);
+            }}
+          >
+            {FILTER_OPS.map((op) => (
+              <option key={op} value={op}>
+                {op}
+              </option>
+            ))}
+          </select>
+          {row.op === "isna" || row.op === "notna" ? null : (
+            <input
+              aria-label={`筛选值 ${index + 1}`}
+              className="w-20 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
+              value={row.value ?? ""}
+              onChange={(event) => {
+                const next = [...rows];
+                next[index] = { ...row, value: event.target.value };
+                write(next);
+              }}
+            />
+          )}
+          <button
+            type="button"
+            aria-label={`删除筛选条件 ${index + 1}`}
+            className="px-1 text-ink-muted"
+            onClick={() => write(rows.filter((_, item) => item !== index))}
+          >
+            删除
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="w-fit text-[11px] text-primary"
+        onClick={() => onChange([...rows, { column: "", op: "eq", value: "" }])}
+      >
+        添加条件
+      </button>
+    </div>
+  );
+}
+
 interface Props {
   sessionId: string;
   columns: string[];
@@ -56,6 +146,7 @@ interface Props {
 }
 
 export default function ChainBuilder({
+  sessionId,
   columns,
   columnTypes = {},
   busy,
@@ -71,10 +162,9 @@ export default function ChainBuilder({
   const [templates, setTemplates] = useState<TemplateView[]>([]);
   const [tplName, setTplName] = useState("");
   const [notice, setNotice] = useState("");
-  // 推荐流程模板暂不引入：内置 recipes / AI 一键匹配入口先关掉
-  // const [recipes, setRecipes] = useState<BuiltinRecipe[]>([]);
-  // const [recipeBusy, setRecipeBusy] = useState<string | null>(null);
-  // const [recipeNote, setRecipeNote] = useState<string>("");
+  const [recipes, setRecipes] = useState<BuiltinRecipe[]>([]);
+  const [recipeBusy, setRecipeBusy] = useState<string | null>(null);
+  const [recipeNote, setRecipeNote] = useState("");
   // 编辑态：非 null 时「加入工作链」变为「更新第 N 步」
   const [editing, setEditing] = useState<number | null>(null);
 
@@ -92,11 +182,11 @@ export default function ChainBuilder({
         if (!cancelled) setTemplates(payload.templates ?? []);
       })
       .catch(() => undefined);
-    // fetchBuiltinRecipes()
-    //   .then((items) => {
-    //     if (!cancelled) setRecipes(items);
-    //   })
-    //   .catch(() => undefined);
+    fetchBuiltinRecipes()
+      .then((items) => {
+        if (!cancelled) setRecipes(items);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -161,6 +251,9 @@ export default function ChainBuilder({
   const addStep = () => {
     if (!tool) return;
     const params = { ...draft };
+    if (Array.isArray(params.conditions)) {
+      params.conditions = (params.conditions as RowCondition[]).filter((row) => row.column);
+    }
     for (const key of [
       "_plot_title",
       "_plot_xlabel",
@@ -200,9 +293,30 @@ export default function ChainBuilder({
     setEditing(index);
   };
 
-  /** AI 一键匹配：暂不引入，保留实现备查
-  const loadRecipe = async (recipeId: string) => { ... };
-  */
+  /** 推荐流程：宿主筛列、模型只在候选里挑，结果载入工作链，由用户点执行。 */
+  const loadRecipe = async (recipeId: string) => {
+    setRecipeBusy(recipeId);
+    setRecipeNote("");
+    try {
+      const result = await matchChainRecipe(sessionId, recipeId, true);
+      setChain(
+        result.steps.map((step) => ({
+          method: step.method,
+          title: step.title,
+          target_columns: [...step.target_columns],
+          chart_type: step.chart_type,
+          params: { ...step.params },
+          source: result.ai ? "ai" : "rule",
+        }))
+      );
+      const warning = result.warnings.length > 0 ? result.warnings.join("；") : "";
+      setRecipeNote(warning || `已载入「${result.title}」。确认列和参数后，点执行工作链。`);
+    } catch (error) {
+      setRecipeNote(error instanceof Error ? error.message : "匹配失败");
+    } finally {
+      setRecipeBusy(null);
+    }
+  };
 
   const move = (index: number, delta: number) => {
     setChain((prev) => {
@@ -468,8 +582,14 @@ export default function ChainBuilder({
               )}
             </fieldset>
 
-            {tool.params.map((param) => (
-              <div key={param.name} className="flex items-center gap-2">
+            {tool.params.map((param) => {
+              const caption = param.description?.trim() || param.name;
+              const aria = `${param.name}${param.required ? "（必填）" : ""}`;
+              const selectedList = Array.isArray(draft[param.name])
+                ? (draft[param.name] as string[])
+                : [];
+              return (
+              <div key={param.name} className="flex items-start gap-2">
                 {param.type === "boolean" ? (
                   <label className="flex items-center gap-1 text-xs text-ink">
                     <input
@@ -480,22 +600,34 @@ export default function ChainBuilder({
                         setDraft((prev) => ({ ...prev, [param.name]: e.target.checked }))
                       }
                     />
-                    {param.name}
+                    {caption}
                   </label>
+                ) : param.type === "conditions" ? (
+                  <>
+                    <span className="w-40 shrink-0 pt-1 text-xs text-ink">
+                      {caption}
+                      {param.required ? "（必填）" : ""}
+                    </span>
+                    <ConditionsEditor
+                      columns={columns}
+                      value={Array.isArray(draft.conditions) ? (draft.conditions as RowCondition[]) : []}
+                      onChange={(next) => setDraft((prev) => ({ ...prev, conditions: next }))}
+                    />
+                  </>
                 ) : (
                   <>
                     <label
-                      className="w-40 shrink-0 text-xs text-ink"
+                      className="w-40 shrink-0 pt-1 text-xs text-ink"
                       htmlFor={`param-${param.name}`}
                     >
-                      {param.name}
+                      {caption}
                       {param.required ? "（必填）" : ""}
                     </label>
-                    {/* column 类型一律下拉选择上传表格的列，避免手填出错（041 修复） */}
+                    {/* column 类型一律下拉选择上传表格的列，避免手填出错 */}
                     {param.type === "column" ? (
                       <select
                         id={`param-${param.name}`}
-                        aria-label={`${param.name}${param.required ? "（必填）" : ""}`}
+                        aria-label={aria}
                         className="flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
                         value={String(draft[param.name] ?? "")}
                         onChange={(e) =>
@@ -509,10 +641,28 @@ export default function ChainBuilder({
                           </option>
                         ))}
                       </select>
+                    ) : param.type === "column_list" ? (
+                      <select
+                        id={`param-${param.name}`}
+                        aria-label={aria}
+                        multiple
+                        className="min-h-16 flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
+                        value={selectedList}
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.selectedOptions).map((option) => option.value);
+                          setDraft((prev) => ({ ...prev, [param.name]: picked }));
+                        }}
+                      >
+                        {columns.map((column) => (
+                          <option key={column} value={column}>
+                            {column}
+                          </option>
+                        ))}
+                      </select>
                     ) : param.type === "choice" ? (
                       <select
                         id={`param-${param.name}`}
-                        aria-label={`${param.name}${param.required ? "（必填）" : ""}`}
+                        aria-label={aria}
                         className="flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
                         value={String(draft[param.name] ?? "")}
                         onChange={(e) =>
@@ -529,23 +679,36 @@ export default function ChainBuilder({
                     ) : (
                       <input
                         id={`param-${param.name}`}
-                        aria-label={`${param.name}${param.required ? "（必填）" : ""}`}
-                        type={param.type === "integer" ? "number" : "text"}
+                        aria-label={aria}
+                        type={param.type === "integer" || param.type === "number" ? "number" : "text"}
                         className="flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
                         value={String(draft[param.name] ?? "")}
-                        onChange={(e) =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            [param.name]:
-                              param.type === "integer" ? Number(e.target.value) : e.target.value,
-                          }))
-                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setDraft((prev) => {
+                            if (raw === "" && (param.type === "integer" || param.type === "number")) {
+                              const next = { ...prev };
+                              delete next[param.name];
+                              return next;
+                            }
+                            return {
+                              ...prev,
+                              [param.name]:
+                                param.type === "integer"
+                                  ? Number.parseInt(raw, 10)
+                                  : param.type === "number"
+                                    ? Number(raw)
+                                    : raw,
+                            };
+                          });
+                        }}
                       />
                     )}
                   </>
                 )}
               </div>
-            ))}
+              );
+            })}
 
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-ink" htmlFor="chart-select">
@@ -622,7 +785,41 @@ export default function ChainBuilder({
         )}
       </section>
 
-      {/* 推荐流程（内置工具链模板）暂不引入：入口与 AI 匹配先关掉，后端 /templates/builtin 仍保留。 */}
+      <section className="rounded-2xl bg-surface-card p-3 shadow-card" data-testid="builtin-recipes">
+        <div className="mb-2">
+          <span className="text-sm font-semibold text-primary-dark">推荐流程</span>
+          <p className="text-xs text-ink-muted">按列类型筛好候选后匹配到当前数据。载入后可改，再点执行。</p>
+        </div>
+        {recipes.length === 0 ? (
+          <p className="text-xs text-ink-muted">暂无内置推荐。</p>
+        ) : (
+          <ul className="space-y-2">
+            {recipes.map((recipe) => (
+              <li key={recipe.id} className="rounded-xl border border-ink/8 px-3 py-2">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-ink">{recipe.title}</p>
+                    <p className="text-[11px] leading-relaxed text-ink-muted">{recipe.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={recipeBusy !== null}
+                    onClick={() => void loadRecipe(recipe.id)}
+                    className="shrink-0 cursor-pointer rounded-lg border border-primary px-2 py-1 text-xs text-primary disabled:opacity-40"
+                  >
+                    {recipeBusy === recipe.id ? "匹配中…" : "匹配并载入"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {recipeNote && (
+          <p className="mt-2 text-[11px] leading-relaxed text-primary" data-testid="recipe-note">
+            {recipeNote}
+          </p>
+        )}
+      </section>
 
       <section className="rounded-2xl bg-surface-card p-3 shadow-card">
         <div className="mb-2 flex items-center gap-2">

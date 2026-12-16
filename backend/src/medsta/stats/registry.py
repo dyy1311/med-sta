@@ -11,12 +11,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from medsta.errors import ErrorCode
 from medsta.stats import cleaning, descriptive, inference, methods, survival
 from medsta.stats import impute as impute_tool
 from medsta.stats.notes import METHOD_NOTES
+from medsta.stats.param_models import PARAM_MODELS, catalog_params
 from medsta.stats.plotting import render_chart
 
 CHART_TYPES = (
@@ -36,22 +37,12 @@ class ToolIssue(BaseModel):
 
 
 @dataclass(frozen=True)
-class ToolParam:
-    name: str
-    type: str  # column | column_list | choice | integer | boolean | string
-    description: str
-    required: bool = False
-    choices: tuple[str, ...] = ()
-    default: Any = None
-
-
-@dataclass(frozen=True)
 class ToolSpec:
     name: str
     title: str
     category: str
     description: str
-    params: tuple[ToolParam, ...]
+    params_model: type[BaseModel]
     charts: tuple[str, ...]
     handler: Callable[[pd.DataFrame, Any, dict], dict]
     min_rows: int = 3
@@ -63,8 +54,8 @@ class ToolSpec:
     # 目标列由参数承载时（如 regression/logistic 的 params.target），target_columns 可留空
     target_param: str | None = None
 
-    def param(self, name: str) -> ToolParam | None:
-        return next((p for p in self.params if p.name == name), None)
+    def param(self, name: str) -> dict | None:
+        return next((item for item in catalog_params(self.params_model) if item["name"] == name), None)
 
 
 _CATEGORY_DESCRIBE = "描述与质检"
@@ -93,9 +84,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "输出数值列的 n/均值/中位数/四分位/极值，可按分组列分层描述"
             "（标准差、CV 与几何均数见 descriptive_stats）"
         ),
-        params=(
-            ToolParam("group_by", "column", "分组描述所用列（可选）", required=False),
-        ),
+        params_model=PARAM_MODELS["describe"],
         charts=("histogram", "boxplot", "violin", "pie"),
         handler=methods.describe,
     ),
@@ -107,9 +96,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "逐列输出 n/均值/标准差/变异系数/中位数/四分位/IQR/极差/众数/偏度/几何均数，"
             "并判定分布形态推荐报告方式（x̄±s、M(P25~P75) 或 G）"
         ),
-        params=(
-            ToolParam("group_by", "column", "分组描述所用列（可选）", required=False),
-        ),
+        params_model=PARAM_MODELS["descriptive_stats"],
         charts=("histogram", "boxplot", "violin"),
         handler=descriptive.descriptive_stats,
     ),
@@ -118,17 +105,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="医学参考值范围",
         category=_CATEGORY_DESCRIBE,
         description="正态法/百分位数法/对数正态法计算 90/95/99 医学参考值范围，支持双侧与单侧",
-        params=(
-            ToolParam("percentage", "choice", "百分数范围（%）", choices=("90", "95", "99"), default="95"),
-            ToolParam(
-                "sides", "choice", "单双侧（须由专业知识确定）",
-                choices=("two", "one_lower", "one_upper"), default="two",
-            ),
-            ToolParam(
-                "method", "choice", "计算方法；auto 按分布形态选择",
-                choices=("auto", "normal", "percentile", "log_normal"), default="auto",
-            ),
-        ),
+        params_model=PARAM_MODELS["reference_range"],
         charts=(),
         handler=descriptive.reference_range,
         accepts=("continuous",),
@@ -141,17 +118,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "样本均数与已知总体均数 μ0 比较：t 检验或 Wilcoxon 符号秩，"
             "输出均数差与置信区间（教材 §7-1）"
         ),
-        params=(
-            ToolParam("mu0", "number", "已知总体均数 μ0（必填）", required=True),
-            ToolParam(
-                "test", "choice", "检验方法；auto 按正态性选择",
-                choices=("auto", "t", "wilcoxon"), default="auto",
-            ),
-            ToolParam(
-                "sides", "choice", "单双侧；须在分析前确定",
-                choices=("two", "greater", "less"), default="two",
-            ),
-        ),
+        params_model=PARAM_MODELS["one_sample_test"],
         charts=("histogram", "boxplot"),
         handler=inference.one_sample_test,
         accepts=("continuous",),
@@ -161,9 +128,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="缺失数据报告",
         category=_CATEGORY_DESCRIBE,
         description="逐列缺失数与缺失率（可按分组），用于缺失机制判定（MCAR/MAR/MNAR）",
-        params=(
-            ToolParam("group_by", "column", "按该列分组统计缺失（可选）", required=False),
-        ),
+        params_model=PARAM_MODELS["missing_report"],
         charts=(),
         handler=methods.missing_report,
     ),
@@ -175,18 +140,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "MICE 链式方程插补（m 次取均值 + 插补间方差），或均值/中位数/LOCF（仅敏感性）；"
             "MICE 会产出可继续分析的插补数据集"
         ),
-        params=(
-            ToolParam(
-                "columns", "column_list", "需要插补的列（默认取 target_columns）", required=False
-            ),
-            ToolParam(
-                "method", "choice", "插补方法",
-                choices=("mice", "median", "mean", "locf"), default="mice",
-            ),
-            ToolParam("m", "integer", "MICE 插补次数（默认 20，上限 50）", default=20),
-            ToolParam("max_iter", "integer", "每次插补的迭代轮数（默认 10）", default=10),
-            ToolParam("delta", "number", "delta 敏感性扫描步长（可选）", required=False),
-        ),
+        params_model=PARAM_MODELS["impute"],
         charts=(),
         handler=impute_tool.impute,
         accepts=("continuous",),
@@ -199,15 +153,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "整行或按指定列去重（keep=first/last 保留首次/末次出现）；"
             "有重复时产出可继续分析的清洗数据集"
         ),
-        params=(
-            ToolParam(
-                "columns", "column_list", "判重依据列（可选，空=整行判重）", required=False
-            ),
-            ToolParam(
-                "keep", "choice", "重复保留策略",
-                choices=("first", "last"), default="first",
-            ),
-        ),
+        params_model=PARAM_MODELS["dedupe"],
         charts=(),
         handler=cleaning.dedupe,
         min_rows=1,
@@ -217,14 +163,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="按条件筛选行",
         category=_CATEGORY_CLEAN,
         description="conditions 多条件 AND 筛选子集，产出可继续分析的清洗数据集",
-        params=(
-            ToolParam(
-                "conditions", "string",
-                "筛选条件数组 [{column, op, value}]，"
-                "op ∈ eq/ne/gt/ge/lt/le/between/in/isna/notna（多条件 AND）",
-                required=True,
-            ),
-        ),
+        params_model=PARAM_MODELS["filter_rows"],
         charts=(),
         handler=cleaning.filter_rows,
         min_rows=1,
@@ -234,12 +173,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="标准化",
         category=_CATEGORY_CLEAN,
         description="z-score（默认）或 min-max 标准化：列内变换、列名不变，产出清洗数据集",
-        params=(
-            ToolParam(
-                "method", "choice", "标准化方法",
-                choices=("zscore", "minmax"), default="zscore",
-            ),
-        ),
+        params_model=PARAM_MODELS["standardize"],
         charts=(),
         handler=cleaning.standardize,
         accepts=("continuous",),
@@ -253,14 +187,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "等频（默认）或等宽分箱为等级变量：新增 {col}_bin 列（整数箱号 1..k），"
             "产出清洗数据集"
         ),
-        params=(
-            ToolParam(
-                "method", "choice", "分箱方法",
-                choices=("quantile", "equal_width"), default="quantile",
-            ),
-            ToolParam("bins", "integer", "分箱数（默认 4，至少 2）", default=4),
-            ToolParam("output_column", "string", "输出列名（仅单列分箱时可用）", required=False),
-        ),
+        params_model=PARAM_MODELS["bin_column"],
         charts=(),
         handler=cleaning.bin_column,
         accepts=("continuous",),
@@ -273,10 +200,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "逐列识别异常值：IQR 法（k 可调，默认 1.5）或 z-score 3σ 法；"
             "仅报告不改动数据"
         ),
-        params=(
-            ToolParam("method", "choice", "识别方法", choices=("iqr", "zscore"), default="iqr"),
-            ToolParam("k", "number", "IQR 法倍数（默认 1.5）", required=False),
-        ),
+        params_model=PARAM_MODELS["outlier_report"],
         charts=(),
         handler=cleaning.outlier_report,
         accepts=("continuous",),
@@ -290,12 +214,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "把界外值截到边界（IQR 法默认 k=1.5，或百分位法默认 1%/99%），"
             "产出清洗数据集"
         ),
-        params=(
-            ToolParam("method", "choice", "截尾方法", choices=("iqr", "percentile"), default="iqr"),
-            ToolParam("k", "number", "IQR 法倍数（默认 1.5）", required=False),
-            ToolParam("lower_pct", "number", "百分位法下界（默认 1）", required=False),
-            ToolParam("upper_pct", "number", "百分位法上界（默认 99）", required=False),
-        ),
+        params_model=PARAM_MODELS["winsorize"],
         charts=(),
         handler=cleaning.winsorize,
         accepts=("continuous",),
@@ -306,7 +225,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="正态性检验",
         category=_CATEGORY_DESCRIBE,
         description="Shapiro-Wilk 正态性检验，输出 W 统计量、p 值与是否满足正态",
-        params=(),
+        params_model=PARAM_MODELS["normality_test"],
         charts=("qq_plot", "histogram"),
         handler=methods.normality_test,
         accepts=("continuous",),
@@ -316,19 +235,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="两组比较",
         category=_CATEGORY_COMPARE,
         description="两组连续变量比较：t 检验或 Mann-Whitney U，输出效应量 Cohen's d 与均数差 95%CI",
-        params=(
-            ToolParam("group_column", "column", "分组列（必填，至少 2 组）", required=True),
-            ToolParam(
-                "test", "choice", "检验方法；auto 按正态性自动选择",
-                choices=("auto", "t", "mannwhitney"), default="auto",
-            ),
-            ToolParam(
-                "paired",
-                "boolean",
-                "是否配对样本（长表按行序对齐；配对 t 检验或 Wilcoxon 符号秩生效）",
-                default=False,
-            ),
-        ),
+        params_model=PARAM_MODELS["group_compare"],
         charts=("boxplot", "violin"),
         handler=methods.group_compare,
         group_param="group_column",
@@ -339,25 +246,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="多组比较",
         category=_CATEGORY_COMPARE,
         description="多组连续变量比较：单因素 ANOVA 或 Kruskal-Wallis，输出效应量",
-        params=(
-            ToolParam("group_column", "column", "分组列（必填，至少 2 组）", required=True),
-            ToolParam(
-                "test", "choice", "检验方法；auto 按正态性自动选择",
-                choices=("auto", "anova", "kruskal"), default="auto",
-            ),
-            ToolParam(
-                "correction", "choice",
-                "事后两两比较：snk 逐步检验 / tukey 全族 / dunnett 多组对一对照 / "
-                "lsd 不校正 / scheffe 最保守 / holm / bonferroni",
-                choices=("snk", "tukey", "dunnett", "lsd", "scheffe", "holm", "bonferroni"),
-                default="snk",
-            ),
-            ToolParam(
-                "control_group", "string",
-                "Dunnett 的对照组组名（仅 correction=dunnett 时必填）",
-                required=False,
-            ),
-        ),
+        params_model=PARAM_MODELS["anova"],
         charts=("boxplot", "grouped_bar", "violin"),
         handler=methods.anova,
         group_param="group_column",
@@ -371,10 +260,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "随机区组设计的处理效应与区组效应检验：SS总=SS处理+SS区组+SS误差，"
             "输出两张 F 检验与误差均方（教材 §8-3）"
         ),
-        params=(
-            ToolParam("group_column", "column", "处理因素列（必填）", required=True),
-            ToolParam("block_column", "column", "区组因素列（必填）", required=True),
-        ),
+        params_model=PARAM_MODELS["randomized_block_anova"],
         charts=("boxplot", "grouped_bar"),
         handler=inference.randomized_block_anova,
         group_param="group_column",
@@ -385,24 +271,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="卡方检验",
         category=_CATEGORY_COMPARE,
         description="两个分类变量的关联检验，输出 Cramér's V；2×2 时附 OR",
-        params=(
-            ToolParam("row_column", "column", "行变量（target_columns 仅 1 个时必填）"),
-            ToolParam("col_column", "column", "列变量（target_columns 仅 1 个时必填）"),
-            ToolParam(
-                "correction", "choice",
-                "2×2 连续性校正；auto 按教材三档自动判定",
-                choices=("auto", "yes", "no"), default="auto",
-            ),
-            ToolParam(
-                "comparison", "choice", "多个样本率两两比较方式",
-                choices=("all_pairs", "vs_control"), default="all_pairs",
-            ),
-            ToolParam(
-                "event_value", "string",
-                "率的分子取值（如「有效」）；不填则取列联表第一列",
-                required=False,
-            ),
-        ),
+        params_model=PARAM_MODELS["chi_square"],
         charts=("grouped_bar", "heatmap"),
         handler=methods.chi_square,
         accepts=("categorical", "ordinal"),
@@ -415,14 +284,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "两因素（A、B）及 A×B 交互的方差分析：平衡设计按 SS总=SS(A)+SS(B)+SS(AB)+SS误差 分解，"
             "不平衡设计用 Type II 平方和"
         ),
-        params=(
-            ToolParam("factor_a", "column", "因素 A（必填）", required=True),
-            ToolParam("factor_b", "column", "因素 B（必填）", required=True),
-            ToolParam(
-                "interaction", "choice", "是否纳入交互项",
-                choices=("yes", "no"), default="yes",
-            ),
-        ),
+        params_model=PARAM_MODELS["factorial_anova"],
         charts=("grouped_bar", "boxplot"),
         handler=inference.factorial_anova,
         accepts=("continuous",),
@@ -435,10 +297,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "单因素重复测量：SS总=SS时间+SS受试者+SS误差；要求每受试者×时间点恰 1 个观测，"
             "本实现未做球形性校正"
         ),
-        params=(
-            ToolParam("subject_column", "column", "受试者 ID（必填）", required=True),
-            ToolParam("within_column", "column", "组内因素（时间/条件，必填）", required=True),
-        ),
+        params_model=PARAM_MODELS["repeated_measures_anova"],
         charts=("line", "boxplot"),
         handler=inference.repeated_measures_anova,
         accepts=("continuous",),
@@ -452,10 +311,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "配对设计两个二分类变量比较：χ²=(b−c)²/(b+c)，b+c<40 用校正公式；"
             "只考察不一致格，不能转为独立样本卡方（教材 §9-2）"
         ),
-        params=(
-            ToolParam("row_column", "column", "方法 A（行变量；target_columns 仅 1 个时必填）"),
-            ToolParam("col_column", "column", "方法 B（列变量；target_columns 仅 1 个时必填）"),
-        ),
+        params_model=PARAM_MODELS["mcnemar_test"],
         charts=("grouped_bar",),
         handler=inference.mcnemar_test,
         accepts=("categorical", "ordinal"),
@@ -468,21 +324,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "时间-事件资料：Kaplan-Meier 曲线与中位生存期、log-rank/Breslow 组间比较、"
             "Cox 比例风险回归（HR 与 95%CI）、RMST（教材 §14）"
         ),
-        params=(
-            ToolParam("time_col", "column", "随访时间列（必填，非负）", required=True),
-            ToolParam("event_col", "column", "事件指示列（必填，1=事件、0=删失）", required=True),
-            ToolParam("group_col", "column", "分组变量（log-rank 与分组 KM 必填）", required=False),
-            ToolParam("covariates", "column_list", "Cox 协变量列（cox 时必填）", required=False),
-            ToolParam(
-                "method", "choice", "分析方法；auto 按参数自动选择",
-                choices=("auto", "km", "logrank", "cox"), default="auto",
-            ),
-            ToolParam(
-                "test", "choice", "组间比较方法",
-                choices=("logrank", "breslow"), default="logrank",
-            ),
-            ToolParam("tau", "number", "RMST 的截断时间（默认各组最大随访最小值）", required=False),
-        ),
+        params_model=PARAM_MODELS["survival_analysis"],
         charts=("survival_curve",),
         handler=survival.survival_analysis,
         accepts=("continuous",),
@@ -496,28 +338,7 @@ _REGISTRY: dict[str, ToolSpec] = {
             "设计期工具：单样本、两独立均数、配对均数、两独立率、单因素方差分析、相关六种设计，"
             "支持「给定参数求样本量」与「给定样本量求效能」双向求解；不需要数据列"
         ),
-        params=(
-            ToolParam(
-                "design", "choice", "设计类型",
-                choices=(
-                    "one_mean", "two_means", "paired_means",
-                    "two_proportions", "anova", "correlation",
-                ),
-                default="two_means",
-            ),
-            ToolParam("solve", "choice", "求解目标：n 求样本量 / power 求效能",
-                      choices=("n", "power"), default="n"),
-            ToolParam("effect_size", "number",
-                      "标准化效应量（d/f/h 或 Fisher z）；缺失时用 delta/sigma 换算",
-                      required=False),
-            ToolParam("delta", "number", "最小临床意义差值（可选）", required=False),
-            ToolParam("sigma", "number", "标准差（可选，与 delta 配合）", required=False),
-            ToolParam("alpha", "number", "检验水准（默认 0.05）", default=0.05),
-            ToolParam("power", "number", "目标检验效能（默认 0.8）", default=0.8),
-            ToolParam("n", "integer", "每组样本量（solve=power 时必填）", required=False),
-            ToolParam("ratio", "number", "两组样本量比（默认 1）", default=1.0),
-            ToolParam("k_groups", "integer", "方差分析的组数（默认 3）", default=3),
-        ),
+        params_model=PARAM_MODELS["sample_size"],
         charts=(),
         handler=inference.sample_size,
         min_rows=0,
@@ -527,13 +348,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="相关性分析",
         category=_CATEGORY_MODEL,
         description="Pearson/Spearman/Kendall 相关矩阵与两两 p 值（至少 2 个数值列）",
-        params=(
-            ToolParam(
-                "method", "choice",
-                "相关系数类型：Pearson 要求双变量正态；Spearman 用于单调关系；Kendall 用于有序数据且 ties 较多",
-                choices=("pearson", "spearman", "kendall"), default="pearson",
-            ),
-        ),
+        params_model=PARAM_MODELS["correlation"],
         charts=("heatmap", "scatter"),
         handler=methods.correlation,
         accepts=("continuous",),
@@ -543,10 +358,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="线性回归",
         category=_CATEGORY_MODEL,
         description="OLS 线性回归：R²、系数 95%CI 与 p 值",
-        params=(
-            ToolParam("target", "column", "结局变量（数值列，必填）", required=True),
-            ToolParam("features", "column_list", "自变量列表（必填，非空）", required=True),
-        ),
+        params_model=PARAM_MODELS["regression"],
         charts=("residual_plot", "scatter"),
         handler=methods.regression,
         accepts=("continuous",),
@@ -557,10 +369,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="Logistic 回归",
         category=_CATEGORY_MODEL,
         description="二分类结局的 Logistic 回归：OR 及 95%CI、准确率、AUC",
-        params=(
-            ToolParam("target", "column", "二分类结局（0/1，必填）", required=True),
-            ToolParam("features", "column_list", "自变量列表（必填，非空）", required=True),
-        ),
+        params_model=PARAM_MODELS["logistic_regression"],
         charts=("bar", "grouped_bar"),
         handler=methods.logistic_regression,
         target_param="target",
@@ -570,9 +379,7 @@ _REGISTRY: dict[str, ToolSpec] = {
         title="时间序列预测",
         category=_CATEGORY_MODEL,
         description="线性趋势拟合与外推预测（短期），输出斜率、R² 与预测值",
-        params=(
-            ToolParam("forecast_n", "integer", "预测期数（默认 5）", default=5),
-        ),
+        params_model=PARAM_MODELS["timeseries_forecast"],
         charts=("line",),
         handler=methods.timeseries_forecast,
         accepts=("continuous",),
@@ -632,7 +439,7 @@ for _name, (_task, _applic) in _TASK_META.items():
     if _spec is not None:
         _REGISTRY[_name] = ToolSpec(
             name=_spec.name, title=_spec.title, category=_spec.category,
-            description=_spec.description, params=_spec.params, charts=_spec.charts,
+            description=_spec.description, params_model=_spec.params_model, charts=_spec.charts,
             handler=_spec.handler, min_rows=_spec.min_rows, group_param=_spec.group_param,
             accepts=_spec.accepts,
             task=_task, applicability=_applic,
@@ -646,9 +453,7 @@ _REGISTRY["levene_test"] = ToolSpec(
     title="方差齐性检验",
     category=_CATEGORY_DESCRIBE,
     description="Levene 检验判断各组方差是否齐，决定组间比较是否需要 Welch 校正",
-    params=(
-        ToolParam("group_column", "column", "分组列（必填，至少 2 组）", required=True),
-    ),
+    params_model=PARAM_MODELS["levene_test"],
     charts=("boxplot",),
     handler=methods.levene_test,
     group_param="group_column",
@@ -661,13 +466,7 @@ _REGISTRY["aggregate_table"] = ToolSpec(
     title="分组聚合表",
     category=_CATEGORY_DESCRIBE,
     description="按分组列对值变量做 mean/median/count/sum 等聚合，输出汇总表格（可交付导出）",
-    params=(
-        ToolParam("group_column", "column", "分组列（必填）", required=True),
-        ToolParam(
-            "agg", "choice", "聚合方式",
-            choices=("mean", "median", "count", "sum", "std", "min", "max"), default="mean",
-        ),
-    ),
+    params_model=PARAM_MODELS["aggregate_table"],
     charts=("grouped_bar", "pie", "bar"),
     handler=methods.aggregate_table,
     group_param="group_column",
@@ -721,17 +520,7 @@ def tool_catalog() -> list[dict]:
             "group_param": spec.group_param,
             # 目标列由参数承载时（params.target / params.time_col），前端提示勾选位置
             "target_param": spec.target_param,
-            "params": [
-                {
-                    "name": param.name,
-                    "type": param.type,
-                    "required": param.required,
-                    "description": param.description,
-                    "choices": list(param.choices),
-                    "default": param.default,
-                }
-                for param in spec.params
-            ],
+            "params": catalog_params(spec.params_model),
             "charts": list(spec.charts),
         }
         for spec in _REGISTRY.values()
@@ -745,44 +534,74 @@ def _choice_str(value: Any) -> str:
     return str(value)
 
 
-def _conditional_required(spec: ToolSpec, params: dict, index: int | None) -> list[ToolIssue]:
-    """计划期补上「随取值才必填」的参数，避免拖到运行期才抛 ValueError。
+def _param_model_issues(
+    spec: ToolSpec, params: dict, columns: list[str], title: str, index: int | None
+) -> tuple[list[ToolIssue], dict | None]:
+    """用该方法的 Pydantic 模型校验参数形状，再核对列名是否在表里。
 
-    宿主在执行前就能拒绝：Dunnett 缺对照组、log-rank 缺分组、Cox 缺协变量。
-    method=auto 由运行期按已填参数选择，这里不额外加必填。
+    返回（问题列表, 归一化后的参数）。模型未通过时第二项为 None。
     """
-    issues: list[ToolIssue] = []
-
-    def add(code: ErrorCode, message: str, hint: str) -> None:
-        issues.append(ToolIssue(code=code.value, message=message, hint=hint, step_index=index))
-
-    if spec.name == "anova" and _choice_str(params.get("correction") or "snk") == "dunnett":
-        control = params.get("control_group")
-        if control is None or str(control).strip() == "":
-            add(
-                ErrorCode.MISSING_PARAM,
-                "Dunnett 事后比较必须指定 control_group（对照组组名）",
-                "在 params.control_group 填写数据里真实存在的对照组名称",
+    try:
+        parsed = spec.params_model.model_validate(params)
+    except ValidationError as exc:
+        issues: list[ToolIssue] = []
+        for err in exc.errors():
+            loc = err.get("loc") or ()
+            name = str(loc[0]) if loc else "params"
+            kind = str(err.get("type") or "")
+            message = str(err.get("msg") or "").removeprefix("Value error, ")
+            field = spec.param(name) or {}
+            hint = str(field.get("description") or message)
+            if kind in ("missing", "too_short") or "必须" in message:
+                code = ErrorCode.MISSING_PARAM
+                if kind == "missing":
+                    message = f"步骤「{title}」缺少必填参数 {name}"
+            else:
+                code = ErrorCode.INVALID_PARAM
+            issues.append(
+                ToolIssue(code=code.value, message=message, hint=hint, step_index=index)
             )
-    if spec.name == "survival_analysis":
-        method = _choice_str(params.get("method") or "auto")
-        if method == "logrank" and not str(params.get("group_col") or "").strip():
-            add(
-                ErrorCode.MISSING_PARAM,
-                "log-rank 检验必须指定 group_col（分组变量）",
-                "在 params.group_col 选择至少有 2 个水平的分组列",
-            )
-        if method == "cox":
-            covariates = params.get("covariates") or []
-            if isinstance(covariates, str):
-                covariates = [covariates] if covariates.strip() else []
-            if not covariates:
-                add(
-                    ErrorCode.MISSING_PARAM,
-                    "Cox 回归必须指定 covariates（至少 1 个协变量）",
-                    "在 params.covariates 填入数值协变量列",
+        return issues, None
+
+    dumped = _with_host_keys(params, parsed)
+    issues = []
+    listed = ", ".join(columns[:12])
+    for item in catalog_params(spec.params_model):
+        value = dumped.get(item["name"])
+        if item["type"] == "column" and value and value not in columns:
+            issues.append(
+                ToolIssue(
+                    code=ErrorCode.COLUMN_NOT_FOUND.value,
+                    message=f"参数 {item['name']} 引用了不存在的列：{value}",
+                    hint=f"数据现有列：{listed}",
+                    step_index=index,
                 )
-    return issues
+            )
+        elif item["type"] == "column_list" and isinstance(value, list):
+            unknown = [str(column) for column in value if column not in columns]
+            if unknown:
+                issues.append(
+                    ToolIssue(
+                        code=ErrorCode.COLUMN_NOT_FOUND.value,
+                        message=f"参数 {item['name']} 含不存在的列：{', '.join(unknown)}",
+                        hint=f"数据现有列：{listed}",
+                        step_index=index,
+                    )
+                )
+        elif item["type"] == "conditions" and isinstance(value, list):
+            for condition in value:
+                column_name = condition.get("column") if isinstance(condition, dict) else None
+                if column_name and column_name not in columns:
+                    issues.append(
+                        ToolIssue(
+                            code=ErrorCode.COLUMN_NOT_FOUND.value,
+                            message=f"筛选条件引用了不存在的列：{column_name}",
+                            hint=f"数据现有列：{listed}",
+                            step_index=index,
+                        )
+                    )
+    extras = {key: value for key, value in params.items() if str(key).startswith("_")}
+    return issues, {**dumped, **extras}
 
 
 def _column_names(df_or_columns: Any) -> list[str]:
@@ -902,48 +721,12 @@ def validate_step(
             f"可用图表：{', '.join(spec.charts) or 'none'}",
         )
 
-    params = dict(step.params or {})
-    for param in spec.params:
-        value = params.get(param.name)
-        if (value is None or value == "" or value == []) and param.required:
-            add(
-                ErrorCode.MISSING_PARAM,
-                f"步骤「{step.title}」缺少必填参数 {param.name}",
-                f"{param.name}：{param.description}",
-            )
-            continue
-        if value is None or value == "":
-            continue
-        if param.type == "column" and value not in columns:
-            add(
-                ErrorCode.COLUMN_NOT_FOUND,
-                f"参数 {param.name} 引用了不存在的列：{value}",
-                f"数据现有列：{', '.join(columns[:12])}",
-            )
-        elif param.type == "column_list":
-            if not isinstance(value, list) or not value:
-                add(ErrorCode.INVALID_PARAM, f"参数 {param.name} 需为非空列名数组")
-            else:
-                unknown = [c for c in value if c not in columns]
-                if unknown:
-                    add(
-                        ErrorCode.COLUMN_NOT_FOUND,
-                        f"参数 {param.name} 含不存在的列：{', '.join(map(str, unknown))}",
-                        f"数据现有列：{', '.join(columns[:12])}",
-                    )
-        elif param.type == "choice" and param.choices and _choice_str(value) not in param.choices:
-            add(
-                ErrorCode.INVALID_PARAM,
-                f"参数 {param.name} 取值非法：{value}",
-                f"可选值：{', '.join(param.choices)}",
-            )
-        elif param.type == "integer":
-            try:
-                int(value)
-            except (TypeError, ValueError):
-                add(ErrorCode.INVALID_PARAM, f"参数 {param.name} 需为整数，收到 {value!r}")
-
-    issues.extend(_conditional_required(spec, params, index))
+    raw_params = dict(step.params or {})
+    param_issues, normalized = _param_model_issues(
+        spec, raw_params, columns, str(step.title), index
+    )
+    issues.extend(param_issues)
+    params = normalized if normalized is not None else raw_params
 
     hard_issues = [issue for issue in issues if issue.code in HARD_ISSUE_CODES]
     if hard_issues:
@@ -1052,15 +835,28 @@ def validate_plan(plan: Any, df_or_columns: pd.DataFrame | Iterable[str]) -> lis
     return issues
 
 
+def _with_host_keys(raw: dict, parsed: Any) -> dict:
+    """模型字段以外的键原样保留。
+
+    出图确认写入的 alpha、多重比较 correction，以及 `_` 开头的图表元素，
+    都不属于方法参数模型，不能在归一化时丢掉。
+    """
+    dumped = parsed.model_dump(exclude_none=True)
+    known = set(type(parsed).model_fields)
+    for key, value in raw.items():
+        if key not in known:
+            dumped[key] = value
+    return dumped
+
+
 def normalize_params(spec: ToolSpec, step: Any) -> dict:
-    params = dict(step.params or {})
-    for param in spec.params:
-        if params.get(param.name) in (None, "", []) and param.default is not None:
-            params[param.name] = param.default
-        if param.type == "choice" and params.get(param.name) is not None:
-            # 模型可能把 "95" 写成数字 95、把布尔当校正开关，统一归一化后再交给 handler
-            params[param.name] = _choice_str(params[param.name])
-    return params
+    """按该方法的参数模型填默认值并归一可选值；宿主写入的额外键原样保留。"""
+    raw = dict(step.params or {})
+    try:
+        parsed = spec.params_model.model_validate(raw)
+    except ValidationError:
+        return raw
+    return _with_host_keys(raw, parsed)
 
 
 def execute_step(

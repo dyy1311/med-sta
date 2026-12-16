@@ -7,7 +7,8 @@
 - 常见误用清单：类别列当目标列、多组两两比较不校正、把 P>0.05 读作「无差异」、
   用「显著性」替代效应量、缺失值直接删除不说明。
 
-宿主只做**关键词挑选 + 长度裁剪**（确定性），模型负责语义判断——避免「用正则做语义」。
+宿主只按关键词选出命中最高的一整段放进提示（确定性）。
+没有命中时只放 SAMPL 报告规范。模型不临场改检验；和工具目录冲突时以目录为准。
 """
 from __future__ import annotations
 
@@ -26,10 +27,18 @@ class StatsSkill:
     reporting: tuple[str, ...]
     keywords: tuple[str, ...] = field(default=())
 
-    def digest(self) -> str:
-        rules = "；".join(self.rules)
-        traps = "；".join(self.pitfalls)
-        return f"- {self.title}（{self.when}）：{rules}。误用：{traps}"
+    def passage(self) -> str:
+        """一整段讨论规范：适用场景、必须遵守的规则、误用、报告要点。"""
+        rules = "\n".join(f"{index}. {rule}" for index, rule in enumerate(self.rules, start=1))
+        traps = "\n".join(f"- {item}" for item in self.pitfalls)
+        report = "；".join(self.reporting)
+        return (
+            f"【{self.title}】\n"
+            f"适用：{self.when}。\n"
+            f"讨论时遵守：\n{rules}\n"
+            f"不要这样写：\n{traps}\n"
+            f"报告至少包含：{report}"
+        )
 
 
 SKILLS: tuple[StatsSkill, ...] = (
@@ -38,7 +47,9 @@ SKILLS: tuple[StatsSkill, ...] = (
         title="连续变量·两组比较",
         when="两组独立样本比较均值/分布",
         rules=(
-            "先看分布：Shapiro-Wilk 正态 + Levene 方差齐 → t；不齐用 Welch t；非正态用 Mann-Whitney U",
+            "方案的 method 只填 group_compare，不要填写 t、Welch 或秩和",
+            "执行时先做 Shapiro-Wilk 正态性，再做方差齐性（Levene，α=0.10）；"
+            "正态且齐用合并方差 t，正态不齐用 Welch t，非正态用 Mann-Whitney U",
             "报告均值差或中位数差及其 95%CI，不只给 P 值",
             "样本量 <30 或强偏态时优先非参数，并说明降级理由",
         ),
@@ -48,7 +59,7 @@ SKILLS: tuple[StatsSkill, ...] = (
             "P>0.05 直接写「两组相同」（应写「未发现差异」并给 CI）",
         ),
         reporting=("组样本量 n、均值±SD 或 M(P25~P75)、效应量与 CI、精确 P（P=0.03 而非 P<0.05）",),
-        keywords=("两组", "t检验", "均数", "均值", "Mann", "秩和", "比较"),
+        keywords=("两组", "t检验", "t 检验", "均数", "均值", "Mann", "秩和", "welch", "正态"),
     ),
     StatsSkill(
         key="continuous_multi_group",
@@ -171,29 +182,25 @@ SKILLS: tuple[StatsSkill, ...] = (
 _BY_KEY = {skill.key: skill for skill in SKILLS}
 
 
-def select_skills(text: str, limit: int = 4) -> list[StatsSkill]:
-    """按关键词命中挑选 skills（宿主确定性规则；未命中时给默认组合）。"""
+def select_skills(text: str) -> list[StatsSkill]:
+    """按关键词命中数选出一整段（并列时取登记更靠前的那段）。
+
+    未命中时只返回 SAMPL 报告规范，不再附带其它条目。
+    """
     lowered = (text or "").lower()
-    scored: list[tuple[int, int, StatsSkill]] = []
+    best: tuple[int, int, StatsSkill] | None = None
     for order, skill in enumerate(SKILLS):
         hits = sum(1 for keyword in skill.keywords if keyword.lower() in lowered)
-        if hits:
-            scored.append((hits, -order, skill))
-    scored.sort(reverse=True)
-    picked = [skill for _, _, skill in scored[:limit]]
-    if picked:
-        return picked
-    # 没有明显关键词：给「报告规范 + 缺失数据」这两条通用约束
-    return [_BY_KEY["reporting_sampl"], _BY_KEY["missing_data"]]
+        if hits <= 0:
+            continue
+        candidate = (hits, -order, skill)
+        if best is None or candidate > best:
+            best = candidate
+    if best is None:
+        return [_BY_KEY["reporting_sampl"]]
+    return [best[2]]
 
 
-def skills_digest(skills: list[StatsSkill], limit: int = 1400) -> str:
-    """把 skills 压成 prompt 可注入的紧凑文本（长度受限，避免挤占画像与工具目录）。"""
-    lines = [skill.digest() for skill in skills]
-    text = "\n".join(lines)
-    return text[:limit]
-
-
-def skills_for_request(text: str, limit: int = 4) -> str:
-    """一步到位：诉求 → 相关 skills 文本。"""
-    return skills_digest(select_skills(text, limit=limit))
+def skills_for_request(text: str) -> str:
+    """一步到位：诉求 → 命中最高的一整段讨论规范。"""
+    return select_skills(text)[0].passage()
