@@ -192,7 +192,7 @@ def test_logistic_regression_outputs_odds_ratios(tmp_path) -> None:
     df = pd.DataFrame({"score": score, "response": response})
     step = _step(
         "logistic_regression",
-        target_columns=["response"],
+        target_columns=[],
         params={"target": "response", "features": ["score"]},
         chart_type="bar",
     )

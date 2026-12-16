@@ -586,6 +586,24 @@ export default function App() {
         // 终结事件按 ownerSid 落状态与消息：切走再切回不得卡在 executing/thinking（审查修复）
         setPhaseFor(ownerSid, "idle");
         if (event.updated) {
+          // 回放会先落下失败时的审阅卡。补图成功后这些卡都要换成当前报告，
+          // 否则上面几张仍写着「图表渲染失败」。
+          setMessagesBySession((prev) => {
+            const list = prev[ownerSid] ?? [];
+            let changed = false;
+            const next = list.map((item) => {
+              if (item.kind !== "review") return item;
+              changed = true;
+              return {
+                ...item,
+                report: {
+                  ...event.report,
+                  interpretation: event.report.interpretation ?? item.report.interpretation,
+                },
+              };
+            });
+            return changed ? { ...prev, [ownerSid]: next } : prev;
+          });
           emit({ role: "system", kind: "notice", content: "补绘图完成，报告已更新。" });
         } else {
           emit({ role: "system", kind: "review", report: event.report, delivered: false });
@@ -1213,14 +1231,14 @@ export default function App() {
       ...(style ?? {}),
     });
   };
-  /** 047 节点重试：只重跑失败节点及其下游（不必整条链重来） */
+  /** 047 节点重试：重跑该节点及其依赖下游（没有依赖的已完成节点保留） */
   const handleRetryStep = (index: number) => {
     if (!activeChatIdResolved) return;
     setPhaseFor(activeChatIdResolved, "executing");
     sendWs({ type: "retry_step", index });
   };
 
-  /** 047 定点修正：补充信息后让模型只重写该节点，再重跑该节点及下游 */
+  /** 047 定点修正：补充信息后让模型只重写该节点，再重跑该节点的依赖闭包 */
   const handleAmendStep = (index: number, note: string) => {
     if (!activeChatIdResolved) return;
     const trimmed = note.trim();

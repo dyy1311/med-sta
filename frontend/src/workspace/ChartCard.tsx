@@ -1,7 +1,10 @@
 import { Download, Maximize2, X } from "lucide-react";
 import { useState } from "react";
+import { CHART_OPTIONS } from "../chat/chartOptions";
 import type { PlotStyle } from "../types";
 import PlotStyleFields from "../components/PlotStyleFields";
+
+const CHART_LABELS = Object.fromEntries(CHART_OPTIONS.map((item) => [item.value, item.label]));
 
 interface Props {
   baseUrl: string; // 例如 /data/{sid}/{datasetId}/artifacts
@@ -11,8 +14,10 @@ interface Props {
   caption?: string;
   cacheRev?: number;
   chartType?: string;
+  /** 该方法登记过的图表类型；为空时只显示当前类型 */
+  chartChoices?: string[];
   plotStyle?: PlotStyle;
-  onRestyle?: (style: PlotStyle) => void;
+  onRestyle?: (style: PlotStyle, chartType: string) => void;
 }
 
 export default function ChartCard({
@@ -22,6 +27,7 @@ export default function ChartCard({
   caption,
   cacheRev,
   chartType,
+  chartChoices,
   plotStyle,
   onRestyle,
 }: Props) {
@@ -29,6 +35,9 @@ export default function ChartCard({
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<PlotStyle>(plotStyle ?? {});
+  const [draftType, setDraftType] = useState(chartType ?? "");
+  const typeOptions = (chartChoices ?? []).filter((item) => item && item !== "none");
+  const choices = typeOptions.length > 0 ? typeOptions : chartType ? [chartType] : [];
   const fileUrl = `${baseUrl}/${filename}`;
   const src = cacheRev
     ? `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}rev=${cacheRev}`
@@ -83,6 +92,7 @@ export default function ChartCard({
                 type="button"
                 onClick={() => {
                   setDraft(plotStyle ?? {});
+                  setDraftType(chartType ?? "");
                   setEditing((prev) => !prev);
                 }}
                 className="shrink-0 cursor-pointer text-[11px] text-primary hover:underline"
@@ -94,6 +104,23 @@ export default function ChartCard({
         )}
         {editing && onRestyle && (
           <div className="space-y-2 border-t border-ink/8 p-3">
+            {choices.length > 0 && (
+              <label className="flex items-center gap-2 text-xs text-ink">
+                图表类型
+                <select
+                  aria-label="图表类型"
+                  className="min-w-0 flex-1 rounded-lg border border-ink/10 bg-white px-2 py-1 text-xs"
+                  value={draftType}
+                  onChange={(event) => setDraftType(event.target.value)}
+                >
+                  {choices.map((item) => (
+                    <option key={item} value={item}>
+                      {CHART_LABELS[item] ?? item}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <PlotStyleFields value={draft} onChange={setDraft} />
             <div className="flex justify-end gap-2">
               <button
@@ -106,7 +133,7 @@ export default function ChartCard({
               <button
                 type="button"
                 onClick={() => {
-                  onRestyle(draft);
+                  onRestyle(draft, draftType || chartType || "");
                   setEditing(false);
                 }}
                 className="min-h-11 cursor-pointer rounded-lg bg-primary px-3 text-xs font-medium text-white"

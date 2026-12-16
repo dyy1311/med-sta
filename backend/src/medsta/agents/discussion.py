@@ -356,7 +356,7 @@ class DiscussionAgent:
             f"该节点失败信息：{json.dumps(error or {}, ensure_ascii=False)}\n"
             + (f"会话上下文（进度与补充）：\n{context}\n" if context else "")
             + f"用户补充说明：{note or '（无）'}\n"
-            + f"方法学要点（内置统计 skills，须遵守）：\n{skills}"
+            + f"方法学要点（内置统计 skills，须遵守；与工具目录冲突时以工具目录为准）：\n{skills}"
         )
         request = self._build_request()
         amended = request(input="修正该节点后重新执行", info=info, instruct=instruct)

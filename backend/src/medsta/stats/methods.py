@@ -152,6 +152,23 @@ def _bootstrap_paired_median_diff(
     return float(low), float(high)
 
 
+def _describe_table_row(column: str, entry: dict, group: str | None) -> dict:
+    """描述表的一行。group 为 None 时不写分组列。"""
+    row = {
+        "column": column,
+        "count": entry.get("count", entry.get("n")),
+        "mean": entry.get("mean"),
+        "median": entry.get("median"),
+        "q25": entry.get("q25"),
+        "q75": entry.get("q75"),
+        "min": entry.get("min"),
+        "max": entry.get("max"),
+    }
+    if group is not None:
+        row["group"] = group
+    return row
+
+
 def describe(df: pd.DataFrame, step: Any, params: dict) -> dict:
     group_by = params.get("group_by")
     stats: dict[str, Any] = {}
@@ -185,24 +202,19 @@ def describe(df: pd.DataFrame, step: Any, params: dict) -> dict:
     if freq_rows:
         result["table"] = {"columns": ["column", "value", "count", "ratio"], "rows": freq_rows}
     else:
-        # 全连续目标：每列一行的汇总统计表（七列口径）
+        # 全连续目标：未分组时每列一行；指定 group_by 时全体一行、每组再一行
+        grouped = bool(group_by)
         summary_rows = []
         for column in step.target_columns:
             entry = stats[column]
-            summary_rows.append({
-                "column": column,
-                "count": entry.get("count"),
-                "mean": entry.get("mean"),
-                "median": entry.get("median"),
-                "q25": entry.get("q25"),
-                "q75": entry.get("q75"),
-                "min": entry.get("min"),
-                "max": entry.get("max"),
-            })
-        result["table"] = {
-            "columns": ["column", "count", "mean", "median", "q25", "q75", "min", "max"],
-            "rows": summary_rows,
-        }
+            summary_rows.append(_describe_table_row(column, entry, "全部" if grouped else None))
+            if grouped:
+                for group_name, group_entry in entry.get("groups", {}).items():
+                    summary_rows.append(_describe_table_row(column, group_entry, str(group_name)))
+        columns = ["column", "count", "mean", "median", "q25", "q75", "min", "max"]
+        if grouped:
+            columns.insert(1, "group")
+        result["table"] = {"columns": columns, "rows": summary_rows}
     return result
 
 
@@ -382,6 +394,8 @@ def group_compare(df: pd.DataFrame, step: Any, params: dict) -> dict:
     length = min(len(values_a), len(values_b))
     alpha = _alpha(params)
     strategy_steps: list[str] = []
+    requested = str(params.get("test", "auto") or "auto")
+    user_chose = requested != "auto"
 
     if paired:
         # 配对设计：按组内原始行序对齐，任一侧缺失剔除「整对」；
@@ -399,31 +413,37 @@ def group_compare(df: pd.DataFrame, step: Any, params: dict) -> dict:
             raise ValueError(
                 f"配对样本剔除任一侧缺失后仅 {length} 对完整配对，至少需要 2 对"
             )
-        difference = values_a - values_b
-        strategy_steps.append("配对设计：正态性检验针对配对差值，而非两组原始值")
-        strategy_steps.append("配对设计不要求两组方差齐性（教材 §7 注意事项 2），跳过方差齐性检验")
-        normal, normal_steps = _normal_step([(f"{name_a}−{name_b} 差值", difference)])
-        strategy_steps.extend(normal_steps)
-        homogeneous = True
-    else:
-        difference = None
-        normal, normal_steps = _normal_step(groups[:2])
-        strategy_steps.extend(normal_steps)
-        if len(groups) == 2:
-            homogeneous, variance_steps, _ = _f_variance_test(groups)
+        strategy_steps.append("配对设计：按组内行序对齐，剔除任一侧缺失的配对")
+        if user_chose:
+            normal, homogeneous = True, True
         else:
-            homogeneous, variance_steps = _levene_step(groups)
-        strategy_steps.extend(variance_steps)
-        strategy_steps.extend(_imbalance_step(groups))
+            difference = values_a - values_b
+            strategy_steps.append("配对设计：正态性检验针对配对差值，而非两组原始值")
+            strategy_steps.append("配对设计不要求两组方差齐性（教材 §7 注意事项 2），跳过方差齐性检验")
+            normal, normal_steps = _normal_step([(f"{name_a}−{name_b} 差值", difference)])
+            strategy_steps.extend(normal_steps)
+            homogeneous = True
+    else:
+        if user_chose:
+            normal, homogeneous = True, True
+            strategy_steps.extend(_imbalance_step(groups))
+        else:
+            normal, normal_steps = _normal_step(groups[:2])
+            strategy_steps.extend(normal_steps)
+            if len(groups) == 2:
+                homogeneous, variance_steps, _ = _f_variance_test(groups)
+            else:
+                homogeneous, variance_steps = _levene_step(groups)
+            strategy_steps.extend(variance_steps)
+            strategy_steps.extend(_imbalance_step(groups))
 
-    requested = params.get("test", "auto")
     if paired:
         alternatives = {"t": "wilcoxon", "wilcoxon": "t"}
     else:
         alternatives = {"t": "mannwhitney", "welch_t": "mannwhitney", "mannwhitney": "t"}
-    if requested != "auto":
+    if user_chose:
         final_method = requested
-        strategy_steps.append(f"用户指定检验方法：{requested}（仍建议参考上述判定）")
+        strategy_steps.append(f"用户指定检验方法：{requested}。不根据正态性或方差齐性改选方法。")
     elif paired:
         final_method = "t" if normal else "wilcoxon"
         strategy_steps.append(
@@ -515,14 +535,30 @@ def group_compare(df: pd.DataFrame, step: Any, params: dict) -> dict:
         )
 
     attach_significance(result, "p_value", alpha)
+    ci95 = result.get("ci95") or [None, None]
     result["table"] = {
-        "columns": ["test", "statistic", "p_value", "significance"],
+        "columns": [
+            "test",
+            "statistic",
+            "p_value",
+            "significance",
+            "mean_diff",
+            "median_diff",
+            "ci_target",
+            "ci_low",
+            "ci_high",
+        ],
         "rows": [
             {
                 "test": final_method,
                 "statistic": float(statistic),
                 "p_value": float(p_value),
                 "significance": result["stars"],
+                "mean_diff": result["mean_diff"],
+                "median_diff": result.get("median_diff"),
+                "ci_target": result.get("ci_target"),
+                "ci_low": ci95[0],
+                "ci_high": ci95[1],
             }
         ],
     }

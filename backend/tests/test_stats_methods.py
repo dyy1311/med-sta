@@ -62,8 +62,12 @@ def test_describe_reports_overall_and_group_seven_key_stats() -> None:
     assert result["stats"]["value"]["groups"]["A"]["mean"] == 2.0
     assert result["stats"]["value"]["groups"]["B"]["count"] == 1
     assert result["table"]["columns"] == [
-        "column", "count", "mean", "median", "q25", "q75", "min", "max",
+        "column", "group", "count", "mean", "median", "q25", "q75", "min", "max",
     ]
+    by_group = {row["group"]: row for row in result["table"]["rows"]}
+    assert by_group["全部"]["count"] == 3
+    assert by_group["A"]["mean"] == 2.0
+    assert by_group["B"]["count"] == 1
 
 
 def test_describe_categorical_outputs_frequency_table() -> None:
@@ -587,6 +591,14 @@ def test_mannwhitney_reports_median_diff_bootstrap() -> None:
     assert result["test"] == "mannwhitney"
     assert result["ci_method"] == "bootstrap"
     assert result["ci_target"] == "median_diff"
+    trace = " ".join(result["strategy"]["steps"])
+    assert "用户指定检验方法：mannwhitney" in trace
+    assert "Shapiro" not in trace
+    delivered = result["table"]["rows"][0]
+    assert delivered["median_diff"] == result["median_diff"]
+    assert delivered["ci_low"] == result["ci95"][0]
+    assert delivered["ci_high"] == result["ci95"][1]
+    assert delivered["ci_target"] == "median_diff"
     assert result["median_diff"] == pytest.approx(np.median(df["value"][:10]) - np.median(df["value"][10:]))
     assert "t_critical" not in result
     assert result["ci95"][0] < result["median_diff"] < result["ci95"][1]

@@ -1735,6 +1735,7 @@ class SessionService:
         )
         report["steps"][index]["artifact"] = path.name
         report["steps"][index]["result"]["artifact"] = path.name
+        report["steps"][index]["result"].pop("chart_error", None)
         report["steps"][index]["chart_type"] = chart_type
         report["steps"][index]["plot_style"] = style_from_params(step.params)
         result_body = report["steps"][index].setdefault("result", {})
@@ -1857,21 +1858,23 @@ class SessionService:
     async def _rerun_from(
         self, session_id: str, start: int, report: dict, plan: AnalysisPlan, send: SendFn
     ) -> None:
-        """从 start 节点起重跑（含下游）：逐节点交付，节点失败不阻断后续。"""
+        """重跑失败节点的依赖闭包：其余已成功节点的报告原样保留。"""
+        from medsta.agents.flow import rerun_indexes
         from medsta.pipeline.executor import execute_node
         from medsta.session.context import NODE_DONE, NODE_FAILED
 
         session = manager.get(session_id)
         assert session is not None and session.data is not None
         total = len(plan.steps)
+        indexes = rerun_indexes(plan, start)
         self._busy.add(session_id)
         try:
             artifact_dir = session.data.artifact_dir
-            df = await asyncio.to_thread(
-                self._input_frame, plan, session.data.df, artifact_dir, start
-            )
-            for index in range(start, total):
+            for index in indexes:
                 step = plan.steps[index]
+                df = await asyncio.to_thread(
+                    self._input_frame, plan, session.data.df, artifact_dir, index
+                )
                 await send(
                     {
                         "type": "progress",
@@ -1881,11 +1884,9 @@ class SessionService:
                         "title": step.title,
                     }
                 )
-                payload, next_frame = await asyncio.to_thread(
+                payload, _next_frame = await asyncio.to_thread(
                     execute_node, df, step, artifact_dir, index
                 )
-                if next_frame is not None:
-                    df = next_frame
                 self._mark_node(
                     session_id,
                     index,
@@ -1911,7 +1912,7 @@ class SessionService:
             self._busy.discard(session_id)
 
     async def _on_retry_step(self, session_id: str, event: dict, send: SendFn) -> None:
-        """重跑指定节点及其下游：报错后不必整条链重来。"""
+        """重跑指定节点及其依赖下游：没有依赖关系的已完成节点保留。"""
         context = self._retry_preconditions(session_id)
         if context is None:
             await send(
@@ -1973,7 +1974,7 @@ class SessionService:
         await self._rerun_from(session_id, index, report, plan, send)
 
     async def _on_amend_step(self, session_id: str, event: dict, send: SendFn) -> None:
-        """用户补充信息后，让模型只重写这一个节点，再重跑该节点及下游。"""
+        """用户补充信息后，让模型只重写这一个节点，再重跑该节点的依赖闭包。"""
         context = self._retry_preconditions(session_id)
         if context is None:
             await send(
@@ -2050,7 +2051,10 @@ class SessionService:
         await send(
             {
                 "type": "plan",
-                "message": f"已按你的补充修正第 {index + 1} 个节点，随后重跑该节点及下游",
+                "message": (
+                    f"已按你的补充修正第 {index + 1} 个节点，"
+                    "随后重跑该节点，以及依赖它或会读到其新数据表的后续节点"
+                ),
                 "steps": [step.model_dump() for step in plan.steps],
                 "flow": plan_flow(plan),
                 "options": [option.model_dump() for option in plan.options],

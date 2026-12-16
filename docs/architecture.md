@@ -167,7 +167,7 @@ sequenceDiagram
     S->>M: 解读（后台异步，失败静默）
     M-->>F: interpretation
     F->>S: retry_step / amend_step（审阅态可补救失败节点）
-    S->>X: 重跑该节点及下游（amend 前只让模型重写该节点）
+    S->>X: 重跑该节点、图上依赖它的下游，以及会读到新数据表的后续节点
     S-->>F: step_result(updated) + review_request(updated)
     F->>S: review accept
     S-->>F: delivered（落盘先于送达）
@@ -187,7 +187,7 @@ sequenceDiagram
 - **插补数据集**：`impute` 写 CSV 到工作区，推 `dataset_added`，前端追加标签页但**不切换**当前数据集。
 - **交付后答疑**：`delivered` 状态下 `chat` 走答疑（只解释已交付结果，不产出新方案）；`review revise` 回讨论态，用户补充意见后重新出方案。
 - **断线重连与回放**：出站帧均带单调 `seq` 落盘；`resume` 携带 `last_seq` 补发缺口帧（含用户动作帧），刷新/重启后聊天上下文可完整重建。
-- **节点级接续（047）**：执行期逐节点交付（`step_result`），失败节点不阻断后续；审阅态可 `retry_step`（用户改参数、零模型）或 `amend_step`（模型只重写该节点，宿主保留 `depends_on`/`step_id`），随后重跑该节点及下游并更新同一份报告。
+- **节点级接续（047）**：执行期逐节点交付（`step_result`），失败节点不阻断后续；审阅态可 `retry_step`（用户改参数、零模型）或 `amend_step`（模型只重写该节点，宿主保留 `depends_on`/`step_id`）。重跑范围是该节点、图上依赖它的下游，以及会读到新数据表的后续节点；没有这层关系的已完成节点保留。
 
 **依据**：[会话契约](../spec/done/006-session-api.md) 的事件清单、`session/manager.py` 的 `SessionStatus`、`session/service.py` 的消息编排、`session/events.py`。
 
@@ -276,7 +276,7 @@ sequenceDiagram
 | `error` | 任何失败（code/message/hint/detail） | 分类错误提示 |
 | `{type}_user`（回放帧） | 用户动作入事件流（036，仅补发） | 重建用户气泡 |
 
-入站事件（客户端 → 服务端）中与节点级交付配套的两个（047）：`retry_step {index, overrides}` 重跑该节点及其下游、`amend_step {index, note}` 让模型按用户补充只重写这一个节点。
+入站事件（客户端 → 服务端）中与节点级交付配套的两个（047）：`retry_step {index, overrides}` 重跑该节点、图上依赖它的下游，以及会读到新数据表的后续节点；`amend_step {index, note}` 让模型按用户补充只重写这一个节点，再按同一闭包重跑。
 
 | 状态（`SessionStatus`） | 含义 | 允许转移 |
 |---|---|---|
