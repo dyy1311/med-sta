@@ -95,6 +95,10 @@ Excel column headers are read as text. If two parsed names become identical, ren
 
 Both the workspace and confirmation card offer continuous, ordinal, categorical, index, date, boolean and text types. Changing a type updates the summary and leaves the source intact. In a numeric summary, values that cannot be converted count as missing. Switching back restores the original missing count. A dash indicates no numeric observations. A mean of zero appears as 0.00.
 
+**Exporting a report**　Select the source table and use **导出报告** to download its latest report in Word, PDF or Markdown. Each chart and results table belongs to its own run. To retrieve an earlier report while the server is running, use `GET /report/{session_id}?report_id={report_id}&format=docx`. The review event includes both identifiers for the report and its dataset.
+
+After a restart, the server restores only the latest report per session. An older card may remain in the event history. If its download returns 404, rerun the analysis on the original table. When an older multi-table snapshot lacks a dataset identifier, the saved result table remains available but report and chart exports require a new run.
+
 Clearing outputs removes charts, result tables and reports. Download results first. Imported tables and registered derived datasets remain available after a restart.
 
 | Mode | Who leads | What comes out |

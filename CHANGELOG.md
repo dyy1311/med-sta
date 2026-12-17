@@ -1,5 +1,18 @@
 # 变更记录 / Changelog
 
+## 0.1.2 · 未发布 / Unreleased
+
+- 报告和审阅卡按原工作表归档。切表、重新执行同名图或重启后，导出仍使用对应的方案和工作表。导出单图时在临时目录重放此前的清洗和插补步骤。
+- 追问已交付结果时会核对工作表。补绘只更新对应轮次的审阅卡，同名步骤也能丢弃已过期的解读。
+- 同次方案校验共享列名和类型推断，每一步仍检查实际数据。修复列名迭代器在第二步耗尽的问题。
+- 结果表过滤嵌套的图表与方法说明字段。移除无引用的前端依赖和模板文件，补充[贡献指南](CONTRIBUTING.md)。
+
+**升级提示**　更新后重新安装开发依赖。快照仍为版本 1，新增报告的 `dataset_id` 与快照的 `report_plan`。重启后每个会话仅恢复最新报告。旧多表快照无法确定来源时仍可下载结果表，图表和完整报告需在原表上重新执行。同名图会分开保存，清空产出前请先下载需要的结果。
+
+**English**　Exports and review cards follow the dataset and plan that produced each report. Follow-up questions require the original table. Late interpretations from earlier runs are discarded. Repeated charts keep separate files. Image export replays earlier data transformations in a temporary directory. Plan validation infers column types once per call and supports one-shot iterators. Result tables omit nested metadata. See the new [contributing guide](CONTRIBUTING.en.md).
+
+**Upgrade**　Reinstall development dependencies. Snapshot format 1 now includes an optional report dataset ID and execution plan. Only the latest report per session survives restart. Older multi-table snapshots with ambiguous origins still support saved table downloads. Rerun the original analysis for charts and full reports. Download results before clearing outputs.
+
 ## 0.1.1 · 未发布 / Unreleased
 
 - Excel 年份等非文本表头现在可以按显示的列名编辑。若解析后的两列转为文本后同名，上传会提示改名，当前工作区保持不变。

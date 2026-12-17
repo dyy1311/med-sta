@@ -1,6 +1,6 @@
 # MedSta
 
-[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md)
+[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 

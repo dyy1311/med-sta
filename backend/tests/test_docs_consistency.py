@@ -17,6 +17,8 @@ README_EN = REPO_ROOT / "README.en.md"
 GUIDE = REPO_ROOT / "docs" / "guide" / "product-guide.md"
 GUIDE_EN = REPO_ROOT / "docs" / "guide" / "product-guide.en.md"
 PUBLISHED = (
+    REPO_ROOT / "CONTRIBUTING.md",
+    REPO_ROOT / "CONTRIBUTING.en.md",
     REPO_ROOT / "CHANGELOG.md",
     *(REPO_ROOT / "docs/reviews").glob("*.md"),
     *(REPO_ROOT / "docs/superpowers").rglob("*.md"),
