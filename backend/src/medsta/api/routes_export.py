@@ -72,7 +72,7 @@ def export_step(
         # 按执行时的输入重绘。清洗和插补产生的中间文件也只能写到临时目录。
         with tempfile.TemporaryDirectory() as temp:
             directory = pathlib.Path(temp)
-            frame = service.input_frame(plan, data.df, directory, step_index)
+            frame = service.input_frame(plan, data.df, step_index)
             path = render_chart(
                 frame, plan_step, directory, step_index,
                 result=step.get("result", {}), image_format=format,

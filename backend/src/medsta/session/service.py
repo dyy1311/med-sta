@@ -9,6 +9,7 @@ import json
 import logging
 import pathlib
 import re
+import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
@@ -498,9 +499,8 @@ class SessionService:
                     if snapshot.get("report_plan") is not None:
                         report_plan = AnalysisPlan.model_validate(snapshot["report_plan"])
                     elif "dataset_id" not in report and len(session.datasets) == 1:
-                        # 旧快照只有单表时才可推断归属。多表不能用当前选中项代替。
+                        # 单表可推断归属。会话方案可能只是草稿，缺少执行副本时只读已存结果。
                         report["dataset_id"] = next(iter(session.datasets))
-                        report_plan = plan
             except Exception as exc:
                 # 仅撤销本轮的内存登记，保留磁盘原件，允许修复后再恢复。
                 manager.delete(session_id)
@@ -648,6 +648,13 @@ class SessionService:
                 ).to_event()
             )
             return
+        editing = event_type in {"plot_later", "retry_step", "amend_step"}
+        if editing:
+            running = self._tasks.get(session_id)
+            if session_id in self._busy or (running is not None and not running.done()):
+                await send(AppError(ErrorCode.SESSION_BUSY, "当前有任务在运行，请等待完成后再修改报告").to_event())
+                return
+            self._busy.add(session_id)
         try:
             await handler(session_id, event, send)
         except InvalidStateTransition as exc:
@@ -659,6 +666,9 @@ class SessionService:
                     hint="当前会话状态不支持该操作；请刷新页面同步最新状态",
                 ).to_event()
             )
+        finally:
+            if editing:
+                self._busy.discard(session_id)
 
     async def _on_chat(self, session_id: str, event: dict, send: SendFn) -> None:
         # 043 输入守卫（第一层，零 token）：明显闲聊直接拒绝，先于模型/数据检查
@@ -1203,7 +1213,7 @@ class SessionService:
             # 后台驱动执行：WS 收包循环在计算期间保持可用（P1），
             # 审阅请求 / 失败错误 / 补图建议均经事件流异步下发
             self._tasks[session_id] = asyncio.create_task(
-                self._execution_task(session_id, session.active_dataset_id, workflow, execution, send)
+                self._execution_task(session_id, session.active_dataset_id, plan, workflow, execution, send)
             )
         except ToolValidationError as exc:
             await self._teardown_workflow(session_id, reason="plan validation failed")
@@ -1234,7 +1244,8 @@ class SessionService:
             )
 
     async def _execution_task(
-        self, session_id: str, dataset_id: str | None, workflow: AnalysisWorkflow, execution: Any, send: SendFn
+        self, session_id: str, dataset_id: str | None, plan: AnalysisPlan,
+        workflow: AnalysisWorkflow, execution: Any, send: SendFn,
     ) -> None:
         """后台驱动执行至审阅等待：启动 → 审阅 → 报告 / 解读 / 补图建议下发。"""
         try:
@@ -1245,9 +1256,8 @@ class SessionService:
             if self._executions.get(session_id) is not execution:
                 return
             session = manager.get(session_id)
-            plan = self._plans.get(session_id)
             data = session.datasets.get(dataset_id) if session and dataset_id else None
-            if data is None or not isinstance(plan, AnalysisPlan):
+            if data is None:
                 return
             report = payload.get("report", {})
             report["report_id"] = uuid.uuid4().hex[:8]
@@ -1767,13 +1777,7 @@ class SessionService:
         if plan.steps[index].method == method:
             plan.steps[index] = step
         # 补图必须用该节点当时看到的表：上游插补/清洗的产物不能退回原始数据
-        frame = await asyncio.to_thread(
-            self.input_frame,
-            plan,
-            data.df,
-            data.artifact_dir,
-            index,
-        )
+        frame = await asyncio.to_thread(self.input_frame, plan, data.df, index)
         path = await asyncio.to_thread(
             render_chart,
             frame,
@@ -1882,7 +1886,7 @@ class SessionService:
 
     @staticmethod
     def input_frame(
-        plan: AnalysisPlan, df: pd.DataFrame, artifact_dir: Any, start: int
+        plan: AnalysisPlan, df: pd.DataFrame, start: int
     ) -> pd.DataFrame:
         """重放 start 之前的数据产出型节点，得到该节点应使用的表。
 
@@ -1893,13 +1897,17 @@ class SessionService:
         from medsta.stats.registry import FRAME_METHODS
 
         current = df
-        for index in range(start):
-            step = plan.steps[index]
-            if step.method not in FRAME_METHODS:
-                continue
-            _payload, next_frame = execute_node(current, step, artifact_dir, index)
-            if next_frame is not None:
-                current = next_frame
+        if not any(step.method in FRAME_METHODS for step in plan.steps[:start]):
+            return current
+        # 重放产生的 CSV 仅用于还原输入，不能覆盖或新增已登记的数据集。
+        with tempfile.TemporaryDirectory() as artifact_dir:
+            for index in range(start):
+                step = plan.steps[index]
+                if step.method not in FRAME_METHODS:
+                    continue
+                _payload, next_frame = execute_node(current, step, artifact_dir, index)
+                if next_frame is not None:
+                    current = next_frame
         return current
 
     async def _rerun_from(
@@ -1914,51 +1922,47 @@ class SessionService:
         assert session is not None and session.data is not None
         total = len(plan.steps)
         indexes = rerun_indexes(plan, start)
-        self._busy.add(session_id)
-        try:
-            data, _ = self.report_source(session_id, report)
-            assert data is not None
-            artifact_dir = data.artifact_dir
-            for index in indexes:
-                step = plan.steps[index]
-                df = await asyncio.to_thread(
-                    self.input_frame, plan, data.df, artifact_dir, index
-                )
-                await send(
-                    {
-                        "type": "progress",
-                        "stage": "executing",
-                        "step": index + 1,
-                        "total": total,
-                        "title": step.title,
-                    }
-                )
-                payload, _next_frame = await asyncio.to_thread(
-                    execute_node, df, step, artifact_dir, index
-                )
-                self._mark_node(
-                    session_id,
-                    index,
-                    NODE_DONE if payload.get("status") == "success" else NODE_FAILED,
-                    payload.get("error"),
-                )
-                report["steps"][index] = payload
-                self._reports[session_id] = report
-                await send(
-                    {
-                        "type": "step_result",
-                        "stage": "executing",
-                        "index": index,
-                        "total": total,
-                        "step": {**payload, "index": index, "total": total, "updated": True},
-                    }
-                )
-            session.plan = plan
-            self._plans[session_id] = plan
-            self._save_report(session_id, report, plan)
-            await send({"type": "review_request", "report": report, "updated": True})
-        finally:
-            self._busy.discard(session_id)
+        data, _ = self.report_source(session_id, report)
+        assert data is not None
+        artifact_dir = data.artifact_dir
+        for index in indexes:
+            step = plan.steps[index]
+            df = await asyncio.to_thread(
+                self.input_frame, plan, data.df, index
+            )
+            await send(
+                {
+                    "type": "progress",
+                    "stage": "executing",
+                    "step": index + 1,
+                    "total": total,
+                    "title": step.title,
+                }
+            )
+            payload, _next_frame = await asyncio.to_thread(
+                execute_node, df, step, artifact_dir, index
+            )
+            self._mark_node(
+                session_id,
+                index,
+                NODE_DONE if payload.get("status") == "success" else NODE_FAILED,
+                payload.get("error"),
+            )
+            report["steps"][index] = payload
+            self._reports[session_id] = report
+            await send(
+                {
+                    "type": "step_result",
+                    "stage": "executing",
+                    "index": index,
+                    "total": total,
+                    "step": {**payload, "index": index, "total": total, "updated": True},
+                }
+            )
+        session.plan = plan
+        self._plans[session_id] = plan
+        self._save_report(session_id, report, plan)
+        await send({"type": "review_request", "report": report, "updated": True})
 
     async def _on_retry_step(self, session_id: str, event: dict, send: SendFn) -> None:
         """重跑指定节点及其依赖下游：没有依赖关系的已完成节点保留。"""
@@ -1967,13 +1971,6 @@ class SessionService:
             await send(
                 AppError(
                     ErrorCode.NO_ACTIVE_RUN, "没有可重试的执行", hint="先确认方案并执行"
-                ).to_event()
-            )
-            return
-        if session_id in self._busy:
-            await send(
-                AppError(
-                    ErrorCode.SESSION_BUSY, "当前有任务在运行", hint="等待完成或中断后再重试"
                 ).to_event()
             )
             return
@@ -2027,13 +2024,6 @@ class SessionService:
             await send(
                 AppError(
                     ErrorCode.NO_ACTIVE_RUN, "没有可修正的执行", hint="先确认方案并执行"
-                ).to_event()
-            )
-            return
-        if session_id in self._busy:
-            await send(
-                AppError(
-                    ErrorCode.SESSION_BUSY, "当前有任务在运行", hint="等待完成或中断后再修正"
                 ).to_event()
             )
             return

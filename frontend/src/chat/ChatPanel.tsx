@@ -50,6 +50,7 @@ export interface Props {
   onGoWorkspace: () => void;
   onResume: () => void;
   artifactBase: string;
+  outputsClearedSeq?: number;
 }
 
 export default function ChatPanel({
@@ -80,6 +81,7 @@ export default function ChatPanel({
   onPlotLater,
   onChartChoice,
   artifactBase,
+  outputsClearedSeq = 0,
 }: Props) {
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -180,6 +182,7 @@ export default function ChatPanel({
               delivered={message.delivered}
               sessionId={sessionId}
               artifactBase={artifactBase}
+              chartsCleared={outputsClearedSeq > 0 && (message.seq ?? 0) <= outputsClearedSeq}
               onAccept={onAccept}
               onRevise={onRevise}
               onGoWorkspace={onGoWorkspace}

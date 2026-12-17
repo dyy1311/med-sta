@@ -7,9 +7,9 @@
 - 同次方案校验共享列名和类型推断，每一步仍检查实际数据。修复列名迭代器在第二步耗尽的问题。
 - 结果表过滤嵌套的图表与方法说明字段。移除无引用的前端依赖和模板文件，补充[贡献指南](CONTRIBUTING.md)。
 
-**升级提示**　更新后重新安装开发依赖。快照仍为版本 1，新增报告的 `dataset_id` 与快照的 `report_plan`。重启后每个会话仅恢复最新报告。旧多表快照无法确定来源时仍可下载结果表，图表和完整报告需在原表上重新执行。同名图会分开保存，清空产出前请先下载需要的结果。
+**升级提示**　更新后重新安装开发依赖。快照仍为版本 1，新增报告的 `dataset_id` 与快照的 `report_plan`。重启后每个会话仅恢复最新报告。旧多表快照无法确定来源时仍可下载结果表，图表和完整报告需在原表上重新执行。旧单表快照缺少执行方案时无法重绘单图。同名图及各轮派生表会分开保存，清空产出前请先下载需要的结果。
 
-**English**　Exports and review cards follow the dataset and plan that produced each report. Follow-up questions require the original table. Late interpretations from earlier runs are discarded. Repeated charts keep separate files. Image export replays earlier data transformations in a temporary directory. Plan validation infers column types once per call and supports one-shot iterators. Result tables omit nested metadata. See the new [contributing guide](CONTRIBUTING.en.md).
+**English**　Exports and review cards follow the dataset and plan that produced each report. Follow-up questions require the original table. Late interpretations from earlier runs are discarded. Repeated charts and derived tables keep separate files. Redrawing a chart from a legacy snapshot requires a saved execution plan. Image export replays earlier data transformations in a temporary directory. Plan validation infers column types once per call and supports one-shot iterators. Result tables omit nested metadata. See the new [contributing guide](CONTRIBUTING.en.md).
 
 **Upgrade**　Reinstall development dependencies. Snapshot format 1 now includes an optional report dataset ID and execution plan. Only the latest report per session survives restart. Older multi-table snapshots with ambiguous origins still support saved table downloads. Rerun the original analysis for charts and full reports. Download results before clearing outputs.
 

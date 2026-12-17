@@ -343,3 +343,35 @@ it("补绘只替换对应报告的审阅卡，先前图表保持可访问", asyn
   expect(screen.getAllByRole("link", { name: "查看图表" }).map((link) => link.getAttribute("href")))
     .toEqual(["/data/s1/d1/artifacts/first.png", "/data/s1/d1/artifacts/revised.png"]);
 });
+
+it("旧多表报告缺少来源时仍可取表，不拼接当前表的图表地址", async () => {
+  const snapshot = snapshotOf("s1", "d2", "second.csv", REPORT_WITH_ID);
+  snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d1", name: "first.csv", active: false });
+  setup([{ session_id: "s1", dataset_id: "d2", name: "second.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => snapshot,
+  });
+  render(<App />);
+  await screen.findByText("first.csv");
+  act(() => {
+    FakeWebSocket.latest().emit({ type: "review_request", report: REPORT_WITH_ID, seq: 12 });
+  });
+  expect(screen.getByRole("link", { name: "CSV" })).toHaveAttribute("href", "/export/s1/0?format=csv&report_id=r1");
+  expect(screen.queryByRole("link", { name: "查看图表" })).toBeNull();
+  expect(document.querySelector('img[src*="/artifacts/"]')).toBeNull();
+});
+
+it("清空后屏蔽旧卡图表链接，复用文件名的新报告仍可打开", async () => {
+  setup([{ session_id: "s1", dataset_id: "d1", name: "cohort.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => snapshotOf("s1", "d1", "cohort.csv", null),
+  });
+  render(<App />);
+  await screen.findByText("已连接");
+  const ws = FakeWebSocket.latest();
+  const report = { ...REPORT_WITH_ID, dataset_id: "d1" };
+  act(() => { ws.emit({ type: "review_request", report, seq: 2 }); });
+  expect(screen.getByRole("link", { name: "查看图表" })).toBeInTheDocument();
+  act(() => { ws.emit({ type: "workspace_outputs_cleared", seq: 3 }); });
+  expect(screen.queryByRole("link", { name: "查看图表" })).toBeNull();
+  act(() => { ws.emit({ type: "review_request", report: { ...report, report_id: "r2" }, seq: 4 }); });
+  expect(screen.getAllByRole("link", { name: "查看图表" })).toHaveLength(1);
+});

@@ -328,6 +328,7 @@ export type ChatMessage =
   | {
       role: "system";
       kind: "review";
+      seq?: number;
       report: ExecutionReport;
       delivered: boolean;
       /** 修正意见已提交（防重复提交，也用于锁定卡片交互） */

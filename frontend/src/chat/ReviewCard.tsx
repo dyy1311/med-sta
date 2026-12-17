@@ -9,6 +9,7 @@ interface Props {
   delivered: boolean;
   sessionId: string;
   artifactBase: string;
+  chartsCleared?: boolean;
   onAccept: () => void;
   onRevise: (note: string) => void;
   /** 修正意见已提交：锁定交互，等待模型按修正重出方案 */
@@ -69,6 +70,7 @@ export default function ReviewCard({
   delivered,
   sessionId,
   artifactBase,
+  chartsCleared = false,
   onAccept,
   onRevise,
   submitted = false,
@@ -114,7 +116,7 @@ export default function ReviewCard({
             <div className="flex items-center gap-2">
               <span className={`h-1.5 w-1.5 rounded-full ${step.status === "success" ? "bg-ok" : "bg-danger"}`} />
               <span className="font-medium text-ink">{step.title}</span>
-              {step.artifact && (
+              {step.artifact && directory && !chartsCleared && (
                 <a
                   href={withToken(`${directory}/${step.artifact}`)}
                   target="_blank"

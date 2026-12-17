@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import threading
 import zipfile
 
 from fastapi.testclient import TestClient
@@ -105,3 +106,106 @@ def test_legacy_snapshot_with_ambiguous_origin_preserves_table_only(client, sess
             response = reopened.get(url)
             assert response.status_code == 404
             assert "来源" in response.json()["detail"]
+
+
+def test_old_single_table_snapshot_does_not_render_with_unexecuted_draft(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid)
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _run(ws)
+    path = data_root / sid / "snapshot.json"
+    snapshot = json.loads(path.read_text())
+    snapshot.pop("report_plan")
+    snapshot["report"].pop("dataset_id")
+    snapshot["plan"]["steps"][0]["target_columns"] = ["age"]
+    path.write_text(json.dumps(snapshot))
+
+    manager.clear()
+    with TestClient(create_app(data_root=data_root)) as reopened:
+        assert "value" in reopened.get(f"/export/{sid}/0?format=csv").text
+        assert "cohort.csv" in reopened.get(f"/report/{sid}?format=md").text
+        assert reopened.get(f"/export/{sid}/0?format=jpg").status_code == 404
+
+
+def test_derived_report_preserves_first_cleaning_after_restart(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid, b"key,value\nA,1\nA,11\nB,2\nB,50\nC,5\nC,95\n")
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        for keep in ("first", "last"):
+            ws.send_json({"type": "run_chain", "steps": [{
+                "method": "dedupe", "target_columns": [], "chart_type": "none",
+                "params": {"columns": ["key"], "keep": keep},
+            }]})
+            _, review = collect_until(ws, {"review_request"})
+            assert review["type"] == "review_request", review
+            assert review["report"]["steps"][0]["result"]["cleaned_dataset"]
+            _, added = collect_until(ws, {"dataset_added"})
+            if keep == "first":
+                first_id = added["dataset_id"]
+            ws.send_json({"type": "review", "decision": "accept"})
+            assert collect_until(ws, {"delivered"})[1]["type"] == "delivered"
+        assert client.post(f"/sessions/{sid}/workspace/{first_id}/activate").is_success
+        _run(ws)
+        original = _image(client, f"/export/{sid}/0?format=png")
+
+    manager.clear()
+    with TestClient(create_app(data_root=data_root)) as reopened:
+        assert manager.get(sid).data.df["value"].tolist() == [1, 2, 5]
+        assert _image(reopened, f"/export/{sid}/0?format=png") == original
+
+
+def test_plot_blocks_output_clear_while_rendering(client, session_id, monkeypatch):
+    from medsta.stats import plotting
+
+    sid = session_id
+    upload_csv(client, sid)
+    started, resume = threading.Event(), threading.Event()
+    render = plotting.render_chart
+
+    def paused(*args, **kwargs):
+        started.set()
+        assert resume.wait(8)
+        return render(*args, **kwargs)
+
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _run(ws)
+        monkeypatch.setattr(plotting, "render_chart", paused)
+        ws.send_json({"type": "plot_later", "step_index": 0, "chart_type": "histogram"})
+        try:
+            assert started.wait(5)
+            response = client.delete(f"/sessions/{sid}/workspace/outputs")
+        finally:
+            resume.set()
+        assert collect_until(ws, {"review_request"})[1]["type"] == "review_request"
+        assert response.status_code == 409
+
+
+def test_cannot_edit_previous_report_while_next_run_starts(client, session_id, monkeypatch):
+    import asyncio
+
+    from medsta.pipeline.workflow import AnalysisWorkflow
+
+    sid = session_id
+    upload_csv(client, sid)
+    start = AnalysisWorkflow.start
+    resume = threading.Event()
+
+    async def paused(self, execution):
+        assert await asyncio.to_thread(resume.wait, 8)
+        return await start(self, execution)
+
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _run(ws)
+        monkeypatch.setattr(AnalysisWorkflow, "start", paused)
+        ws.send_json({"type": "run_chain", "steps": [
+            {"method": "describe", "target_columns": ["age"], "chart_type": "histogram"},
+        ]})
+        try:
+            for action in ("plot_later", "retry_step", "amend_step"):
+                ws.send_json({"type": action, "step_index": 0, "index": 0, "chart_type": "histogram"})
+                _, reply = collect_until(ws, {"error", "review_request"})
+                assert reply.get("code") == "SESSION_BUSY"
+        finally:
+            resume.set()
+        _, review = collect_until(ws, {"review_request"})
+        assert review["report"]["steps"][0]["table"]["rows"][0]["column"] == "age"

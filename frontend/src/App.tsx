@@ -625,7 +625,7 @@ export default function App() {
           });
           emit({ role: "system", kind: "notice", content: "补绘图完成，报告已更新。" });
         } else {
-          emit({ role: "system", kind: "review", report: event.report, delivered: false });
+          emit({ role: "system", kind: "review", report: event.report, delivered: false, seq: replaySeq });
         }
         if (isActive) forceRender((n) => n + 1);
         break;
@@ -1327,7 +1327,7 @@ export default function App() {
   const progress = activeChatIdResolved ? progressRef.current[activeChatIdResolved] ?? null : null;
   // 兼容没有来源标识的旧报告，完整链接由审阅卡生成。
   const artifactBase =
-    activeChat && activeChat.datasetId
+    activeChat && sessionWorkspaces.length === 1 && activeChat.datasetId === sessionWorkspaces[0].datasetId
       ? `/data/${activeChat.sessionId}/${activeChat.datasetId}/artifacts`
       : "";
 
@@ -1424,6 +1424,7 @@ export default function App() {
           }}
           onChartChoice={handleChartChoice}
           artifactBase={artifactBase}
+          outputsClearedSeq={outputsClearedSeqRef.current[activeChat.sessionId]}
           onTypeConfirm={handleTypeConfirm}
           onPlotLater={handlePlotLater}
         />

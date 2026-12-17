@@ -97,7 +97,7 @@ Both the workspace and confirmation card offer continuous, ordinal, categorical,
 
 **Exporting a report**　Select the source table and use **导出报告** to download its latest report in Word, PDF or Markdown. Each chart and results table belongs to its own run. To retrieve an earlier report while the server is running, use `GET /report/{session_id}?report_id={report_id}&format=docx`. The review event includes both identifiers for the report and its dataset.
 
-After a restart, the server restores only the latest report per session. An older card may remain in the event history. If its download returns 404, rerun the analysis on the original table. When an older multi-table snapshot lacks a dataset identifier, the saved result table remains available but report and chart exports require a new run.
+After a restart, the server restores only the latest report per session. An older card may remain in the event history. If its download returns 404, rerun the analysis on the original table. When an older multi-table snapshot lacks a dataset identifier, the saved result table remains available but report and chart exports require a new run. Older single-table snapshots can export saved reports, but redrawing a chart requires a stored execution plan. Clearing outputs disables chart links on earlier review cards.
 
 Clearing outputs removes charts, result tables and reports. Download results first. Imported tables and registered derived datasets remain available after a restart.
 

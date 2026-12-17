@@ -173,6 +173,8 @@ export default function WorkspacePanel({
   // 实时图表倒序：所有轮次都展示，最新交付的在最上面
   const latestReport = reports[reports.length - 1];
   const charts = reports
+    // 旧版多表会话无法可靠定位图表，保留已存统计表，避免拼出其他表的同名图。
+    .filter((report) => report.dataset_id ? report.dataset_id === active?.datasetId : workspaces.length === 1)
     .flatMap((report) =>
       report.steps.map((step, stepIndex) => ({
         filename: step.artifact,
