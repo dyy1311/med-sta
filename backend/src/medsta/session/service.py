@@ -479,21 +479,33 @@ class SessionService:
                     str(active) if active in session.datasets else next(iter(session.datasets), None)
                 )
                 plan_payload = snapshot.get("plan")
-                if plan_payload:
-                    session.plan = AnalysisPlan.model_validate(plan_payload)
-                    self._plans[session_id] = session.plan
+                plan = AnalysisPlan.model_validate(plan_payload) if plan_payload is not None else None
                 report = snapshot.get("report")
-                if report:
-                    self._reports[session_id] = report
-                    report_id = str(report.get("report_id") or uuid.uuid4().hex[:8])
-                    report["report_id"] = report_id
-                    self._report_history.setdefault(session_id, {})[report_id] = report
-                cleared_seq = snapshot.get("outputs_cleared_seq")
-                if isinstance(cleared_seq, int):
-                    self._outputs_cleared_seq[session_id] = cleared_seq
-                restored += 1
-            except Exception:
+                if report is not None and (
+                    not isinstance(report, dict)
+                    or not isinstance(report.get("steps"), list)
+                    or not all(isinstance(step, dict) for step in report["steps"])
+                ):
+                    raise ValueError("快照报告结构无效")
+            except Exception as exc:
+                # 仅撤销本轮的内存登记，保留磁盘原件，允许修复后再恢复。
+                manager.delete(session_id)
+                logger.warning("跳过无法恢复的会话 %s (%s)", session_id[:8], type(exc).__name__)
                 continue
+
+            # 全部数据集和方案均已读入后再发布服务索引。
+            if plan is not None:
+                session.plan = plan
+                self._plans[session_id] = plan
+            if report:
+                report_id = str(report.get("report_id") or uuid.uuid4().hex[:8])
+                report["report_id"] = report_id
+                self._reports[session_id] = report
+                self._report_history.setdefault(session_id, {})[report_id] = report
+            cleared_seq = snapshot.get("outputs_cleared_seq")
+            if isinstance(cleared_seq, int):
+                self._outputs_cleared_seq[session_id] = cleared_seq
+            restored += 1
         return restored
 
     @property

@@ -5,10 +5,13 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import time
 from pathlib import Path
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
@@ -118,6 +121,7 @@ def test_executing_snapshot_downgrades_to_discussing(tmp_path) -> None:
     snapshot_path = root / session_id / "snapshot.json"
     snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     snapshot["status"] = "executing"
+    manager.clear()
     snapshot_path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
 
     TestClient(create_app(data_root=root))
@@ -280,3 +284,55 @@ def test_workspace_snapshot_unknown_session_404(tmp_path) -> None:
     """未知会话返回 404（而非 500）。"""
     client, _, _ = _setup(tmp_path)
     assert client.get("/sessions/nope/workspace").status_code == 404
+
+
+@pytest.mark.parametrize("failure", ["missing_file", "invalid_plan", "empty_plan", "invalid_report"])
+def test_restore_skips_incomplete_session(tmp_path, failure) -> None:
+    client, bad_id, root = _setup(tmp_path)
+    upload_csv(client, bad_id)
+    upload_csv(client, bad_id, name="second.csv")
+    good_id = client.post("/sessions").json()["session_id"]
+    upload_csv(client, good_id)
+
+    snapshot = _snapshot(root, bad_id)
+    if failure == "missing_file":
+        snapshot["datasets"][1]["path"] = str(root / "missing.csv")
+    elif failure == "invalid_report":
+        snapshot.update(plan=PLAN_TABLE_ONLY, report=["broken"])
+    else:
+        snapshot["plan"] = {} if failure == "empty_plan" else {"steps": "invalid"}
+    path = root / bad_id / "snapshot.json"
+    payload = json.dumps(snapshot)
+    path.write_text(payload, encoding="utf-8")
+
+    manager.clear()
+    restarted = TestClient(create_app(data_root=root))
+    assert [s["session_id"] for s in restarted.get("/sessions").json()["sessions"]] == [good_id]
+    assert restarted.get(f"/sessions/{bad_id}/workspace").status_code == 404
+    service = restarted.app.state.service
+    assert bad_id not in service.plans and bad_id not in service.reports and bad_id not in service.report_history
+    assert path.read_text(encoding="utf-8") == payload
+    assert Path(snapshot["datasets"][0]["path"]).is_file()
+
+
+def test_restore_excel_types_with_stale_metadata(tmp_path) -> None:
+    client, sid, root = _setup(tmp_path)
+    buf = io.BytesIO()
+    pd.DataFrame({2024: ["2", "absent", None], 2025: ["a", "b", "c"]}).to_excel(buf, index=False)
+    uploaded = client.post(f"/sessions/{sid}/data", files={"file": ("years.xlsx", buf.getvalue())}).json()
+    did = uploaded["dataset_id"]
+    for kind in ("continuous", "categorical"):
+        edited = client.patch(f"/sessions/{sid}/workspace/{did}/columns", json={"column": "2024", "type": kind})
+        assert edited.status_code == 200
+
+    snapshot = _snapshot(root, sid)
+    snapshot["active_dataset_id"] = "removed"
+    snapshot["datasets"][0]["column_types"].update({"2025": "old_kind", "removed": "text"})
+    (root / sid / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    manager.clear()
+    restarted = TestClient(create_app(data_root=root))
+    workspace = restarted.get(f"/sessions/{sid}/workspace").json()
+    assert workspace["active_dataset_id"] == did
+    profile = workspace["datasets"][0]["profile"]
+    assert profile == edited.json()["profile"]
+    assert profile["columns"]["2024"]["missing"] == 1
