@@ -165,7 +165,6 @@ def apply_column_type(
     checked = cast("ColumnType", new_type)
     entry.type = checked
     entry.stats = _column_stats(series, checked)
-    if new_type in ("continuous", "ordinal"):
-        # 不可解析为数值的值按缺失计入（与 _numeric_stats 的 to_numeric 口径一致）
-        entry.missing = int(len(series) - int(entry.stats["count"] or 0))
+    # 切回非数值类型时，原先无法转换的文本重新计为有效值。
+    entry.missing = len(series) - int(entry.stats["count"] or 0)
     return profile

@@ -172,3 +172,15 @@ def test_profile_is_json_serializable() -> None:
     assert "score" in payload
     assert profile.row_count == 6
     assert profile.column_count == 4
+
+
+@pytest.mark.parametrize("kind", ["categorical", "boolean", "text", "datetime", "index"])
+def test_type_roundtrip(kind) -> None:
+    df = pd.DataFrame({"v": ["2", "absent", None]})
+    original = df.copy()
+    profile = profile_dataframe(df)
+    for new_type, expected in [("continuous", (1, 2)), (kind, (2, 1))]:
+        apply_column_type(df, profile, "v", new_type)
+        column = profile.columns["v"]
+        assert (column.stats["count"], column.missing) == expected
+    pd.testing.assert_frame_equal(df, original)

@@ -141,3 +141,35 @@ def test_upload_row_limit_rejected(
     assert "MEDSTA_MAX_ROWS" in resp.json()["detail"]
     leftovers = list((data_root / session_id).glob("*/dataset.*"))
     assert leftovers == []
+
+
+def _xlsx(columns: list) -> bytes:
+    buffer = io.BytesIO()
+    pd.DataFrame([[1, 2], [3, 4]], columns=columns).to_excel(buffer, index=False, engine="openpyxl")
+    return buffer.getvalue()
+
+
+def test_excel_header_roundtrip(client, session_id) -> None:
+    response = _upload(client, session_id, "years.xlsx", _xlsx([2024, 2025]))
+    assert response.status_code == 200
+    dataset = response.json()
+    assert list(dataset["profile"]["columns"]) == ["2024", "2025"]
+    edited = client.patch(
+        f"/sessions/{session_id}/workspace/{dataset['dataset_id']}/columns",
+        json={"column": "2024", "type": "continuous"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["profile"]["columns"]["2024"]["stats"]["mean"] == 2
+
+
+def test_excel_header_collision(client, session_id, data_root) -> None:
+    original = _upload(client, session_id, "first.csv", CSV).json()
+    workspace = f"/sessions/{session_id}/workspace"
+    before = client.get(workspace).json()
+    files = set(data_root.rglob("dataset.*"))
+    rejected = _upload(client, session_id, "years.xlsx", _xlsx([2024, "2024"]))
+    assert rejected.status_code == 400
+    assert "列名重复" in rejected.json()["detail"]
+    assert set(data_root.rglob("dataset.*")) == files
+    assert before["active_dataset_id"] == original["dataset_id"]
+    assert client.get(workspace).json() == before
