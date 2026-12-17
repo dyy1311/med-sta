@@ -310,6 +310,8 @@ def test_restore_skips_incomplete_session(tmp_path, failure) -> None:
     assert [s["session_id"] for s in restarted.get("/sessions").json()["sessions"]] == [good_id]
     assert restarted.get(f"/sessions/{bad_id}/workspace").status_code == 404
     service = restarted.app.state.service
+    manager.clear()
+    assert service.restore_all() == len(restarted.get("/sessions").json()["sessions"]) == 1
     assert bad_id not in service.plans and bad_id not in service.reports and bad_id not in service.report_history
     assert path.read_text(encoding="utf-8") == payload
     assert Path(snapshot["datasets"][0]["path"]).is_file()

@@ -57,6 +57,7 @@ async def test_chat_blocked_until_types_confirmed(service) -> None:
     await service.handle(sid, {"type": "chat", "content": "分析年龄"}, send)
     reviews = [m for m in sent if m["type"] == "type_review"]
     assert reviews and gateway.calls == 0
+    assert reviews[0]["message"] == "请先确认各列的变量类型，确认后开始讨论"
     assert any(col["name"] == "age" for col in reviews[0]["columns"])
 
     await service.handle(

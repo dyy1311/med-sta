@@ -4,10 +4,11 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from medsta.agents.discussion import PlanStep
+from medsta.agents.discussion import AnalysisPlan, PlanStep
 from medsta.stats.registry import (
     execute_step,
     tool_catalog,
+    validate_plan,
     validate_step,
 )
 
@@ -283,3 +284,42 @@ def test_chart_no_missing_glyph_warning(tmp_path) -> None:
         execute_step(_df(), step, tmp_path, 0)
     glyph = [w for w in caught if "missing from font" in str(w.message)]
     assert glyph == []
+
+
+def test_validation_reuses_inference_only_within_one_plan(monkeypatch):
+    from medsta.data import profiler
+
+    df = _df()
+    df["sex"] = "single"
+    steps = [
+        _step("group_compare", params={"group_column": "sex"}),
+        _step("describe", target_columns=["missing"]),
+        _step("normality_test"),
+    ]
+    plan = AnalysisPlan(message="test", steps=steps)
+
+    def reference():
+        return [issue for i, step in enumerate(steps) for issue in validate_step(step, df, i)]
+
+    before = reference()
+    assert any(issue.code == "INSUFFICIENT_DATA" for issue in before)
+    infer = profiler._infer_column_type
+    calls = []
+
+    def counted(series, name, position):
+        calls.append(name)
+        return infer(series, name, position)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(profiler, "_infer_column_type", counted)
+        assert validate_plan(plan, df) == before
+        assert calls == list(df.columns)
+        df["age"] = ["young", "old"] * 6
+        after = validate_plan(plan, df)
+        assert calls == list(df.columns) * 2
+    assert after == reference() and after != before
+
+
+def test_validate_plan_accepts_one_shot_columns():
+    plan = AnalysisPlan(message="test", steps=[_step("describe"), _step("describe")])
+    assert validate_plan(plan, iter(["age"])) == []

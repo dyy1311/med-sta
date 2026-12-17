@@ -173,3 +173,20 @@ def test_excel_header_collision(client, session_id, data_root) -> None:
     assert set(data_root.rglob("dataset.*")) == files
     assert before["active_dataset_id"] == original["dataset_id"]
     assert client.get(workspace).json() == before
+
+
+def test_upload_accepts_exact_row_limit_and_invalid_setting(client, session_id, monkeypatch):
+    for limit in ("3", "invalid"):
+        monkeypatch.setenv("MEDSTA_MAX_ROWS", limit)
+        response = _upload(client, session_id, "boundary.csv", CSV)
+        assert response.status_code == 200
+        assert response.json()["profile"]["row_count"] == 3
+
+
+def test_upload_byte_limit_counts_header_and_preserves_accepted_file(client, session_id, monkeypatch, data_root):
+    from medsta.api import routes_data
+
+    monkeypatch.setattr(routes_data, "MAX_UPLOAD_BYTES", len(CSV))
+    assert _upload(client, session_id, "exact.csv", CSV).is_success
+    assert _upload(client, session_id, "over.csv", CSV + b"\n").status_code == 413
+    assert [path.read_bytes() for path in (data_root / session_id).glob("*/dataset.*")] == [CSV]

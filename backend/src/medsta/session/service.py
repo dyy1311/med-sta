@@ -696,7 +696,7 @@ class SessionService:
                         {"name": col.name, "type": col.type, "missing": col.missing}
                         for col in session.data.profile.columns.values()
                     ],
-                    "message": "请先确认各列的变量类型（连续/等级/类别/索引），确认后开始讨论",
+                    "message": "请先确认各列的变量类型，确认后开始讨论",
                 }
             )
             return
