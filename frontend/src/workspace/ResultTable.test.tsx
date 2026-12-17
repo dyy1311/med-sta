@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import ResultTable, { resultToSections } from "./ResultTable";
+import ResultTable from "./ResultTable";
+import { resultToSections } from "./resultSections";
 
 describe("ResultTable 结果 JSON 转表格", () => {
   it("标量键值渲染为指标表，数字保留精度", () => {
@@ -44,4 +45,15 @@ describe("ResultTable 结果 JSON 转表格", () => {
     const { container } = render(<ResultTable result={{}} />);
     expect(container.querySelector("table")).toBeNull();
   });
+});
+
+it("嵌套对象和矩阵同时过滤元数据并保留零值", () => {
+  expect(resultToSections({
+    stats: { mean: 0, artifact: "old.png", method_note: "note" },
+    pairs: [{ name: "A", chart_error: "detail" }, { name: "B", p: 0 }],
+    metadata: [{ strategy: "internal" }],
+  })).toEqual([
+    { kind: "kv", rows: [["stats.mean", "0"]] },
+    { kind: "matrix", title: "pairs", columns: ["name", "p"], rows: [["A", "—"], ["B", "0"]] },
+  ]);
 });
