@@ -6,21 +6,32 @@ import logging
 import re
 from pathlib import Path
 
+from pydantic import BaseModel
+
 from medsta.agents.discussion import AnalysisPlan
+from medsta.pipeline.executor import ExecutionReport
 from medsta.session.persistence import SessionStore
 
 logger = logging.getLogger(__name__)
+
+
+class _SavedTable(BaseModel):
+    columns: list[str]
+    rows: list[dict]
 
 
 def validate_report(report: object) -> dict:
     if (
         not isinstance(report, dict)
         or not isinstance(report.get("steps"), list)
-        or not all(isinstance(step, dict) for step in report["steps"])
         or not isinstance(report.get("report_id", ""), str)
         or not isinstance(report.get("dataset_id", ""), str)
     ):
         raise ValueError("报告结构无效")
+    # 按执行器契约校验，但保留原字典中的来源、补绘样式和解读等扩展字段。
+    for step in ExecutionReport.model_validate(report).steps:
+        if step.table is not None:
+            _SavedTable.model_validate(step.table)
     return report
 
 
