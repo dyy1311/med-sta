@@ -42,4 +42,9 @@ The real-model smoke test is outside that set. Run it only when the root `.env` 
 cd backend && MEDSTA_REAL_LLM=1 python -m pytest tests/test_real_llm_smoke.py -q
 ```
 
-The browser tests start their own stub backend and Vite. If port 5173 or 5174 is already taken, set `MEDSTA_E2E_API` and `MEDSTA_E2E_WEB` to free ports on the command line.
+After `npm ci`, install Chromium before the first browser run. Playwright starts a stub backend on port 8021 and Vite on port 5174 by default. If either port is busy, use full URLs to select free ports.
+
+```bash
+(cd frontend && npx playwright install chromium)
+MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
+```

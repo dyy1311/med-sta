@@ -42,4 +42,9 @@ cd backend && python -m ruff check src tests && python -m mypy src/medsta && pyt
 cd backend && MEDSTA_REAL_LLM=1 python -m pytest tests/test_real_llm_smoke.py -q
 ```
 
-浏览器测试默认会自己起桩后端和 Vite。本机 5173 或 5174 已被占用时，在命令前设置 `MEDSTA_E2E_API` 和 `MEDSTA_E2E_WEB`，指向空闲端口。
+首次运行浏览器测试前，在已执行过 `npm ci` 的前端目录安装 Chromium。浏览器测试会启动桩后端和 Vite，默认端口分别为 8021 和 5174。若端口被占用，可用完整地址指定空闲端口。
+
+```bash
+(cd frontend && npx playwright install chromium)
+MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
+```

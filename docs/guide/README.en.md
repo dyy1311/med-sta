@@ -20,12 +20,16 @@ There are two config samples. The README section “How to fill in the config fi
 - [`.env.example`](../../.env.example) at the repository root, copied to `.env`
 - [`frontend/.env.example`](../../frontend/.env.example), copied to `frontend/.env` only when the API is not `http://localhost:8000`
 
+## Release review
+
+The [architecture diagrams](../reviews/v0.1.0-architecture.md) and [tool features](../reviews/v0.1.0-tools.csv) describe v0.1.0. The [engineering review](../reviews/v0.1.0-review.md) and [proposed patch plan](../superpowers/plans/2026-12-17-release.md) are in Chinese. Unchecked items are pending.
+
 ## Not in this public release
 
 These stay on the maintainer's machine:
 
 - the full text of the 8th-edition medical statistics textbook, one clinical baseline table, and two methodology compilations
-- architecture diagrams, the method working notes, the teaching handbook, design notes, the timeline, and the evaluation record
+- early internal architecture sketches, method working notes, the teaching handbook, historical design notes, the timeline, and internal evaluations
 - finished or abandoned historical specs, and the internal todo list
 
 Older Git history may still contain copies. This version does not rewrite history. The public explanation is this directory and the repository README. The statistical rules are the tool registry in the code and the [product guide](./product-guide.en.md).
