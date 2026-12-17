@@ -443,7 +443,7 @@ export default function WorkspacePanel({
                   <option value="md">Markdown</option>
                 </select>
                 <a
-                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}`)}
+                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}${reportQuery(latestReport)}`)}
                   className="cursor-pointer rounded-lg border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/5"
                 >
                   导出报告
@@ -470,7 +470,7 @@ export default function WorkspacePanel({
                 {charts.map(({ filename, stepIndex, method, reportId, title, chartType, plotStyle, plotRev, restylable }, index) => (
                   <ChartCard
                     key={`${reportId ?? "r"}-${filename}-${index}`}
-                    baseUrl={withToken(`/data/${sessionId}/${active!.datasetId}/artifacts`)}
+                    baseUrl={`/data/${sessionId}/${active!.datasetId}/artifacts`}
                     filename={filename}
                     caption={title}
                     cacheRev={plotRev}

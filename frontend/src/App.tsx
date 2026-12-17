@@ -6,7 +6,7 @@ import type {
   ChartConfigRequest, ChatMessage, ExecutionReport, Phase, PlotStyle, PlotSuggestStep,
   StepDelivery, TableProfile, TypeReviewRequest, WorkspaceSnapshot, WsEvent, WorkspaceTab,
 } from "./types";
-import { activateWorkspace, cleanupDuplicateSessions, clearWorkspaceOutputs, connectSession, createSession, deleteSession, fetchWorkspace, updateColumnTypes, uploadData, withToken } from "./api/client";
+import { activateWorkspace, cleanupDuplicateSessions, clearWorkspaceOutputs, connectSession, createSession, deleteSession, fetchWorkspace, updateColumnTypes, uploadData } from "./api/client";
 import type { SessionConnection } from "./api/client";
 import ChatPanel from "./chat/ChatPanel";
 import CapabilityDrawer from "./chat/CapabilityDrawer";
@@ -37,9 +37,8 @@ function upsertReport(reports: ExecutionReport[], report: ExecutionReport, repla
   if (report.report_id) {
     const index = reports.findIndex((item) => item.report_id === report.report_id);
     if (index >= 0) {
-      const next = [...reports];
-      next[index] = report;
-      return next;
+      // 回放按时间顺序到达。快照已放入的末轮报告再次出现时也应排在末尾。
+      return [...reports.filter((_, i) => i !== index), report];
     }
   }
   const next = [...reports];
@@ -573,12 +572,13 @@ export default function App() {
         const skipWorkspace =
           typeof replaySeq === "number" && replaySeq <= clearedAt;
         const boundDatasetId =
+          event.report.dataset_id ??
           chatSessionsRef.current.find((c) => c.sessionId === ownerSid)?.datasetId ?? "";
         setWorkspaces((prev) => {
           if (skipWorkspace) return prev;
           const target =
             prev.find((w) => w.sessionId === ownerSid && w.datasetId === boundDatasetId) ??
-            prev.find((w) => w.sessionId === ownerSid);
+            (event.report.dataset_id ? undefined : prev.find((w) => w.sessionId === ownerSid));
           if (target) {
             return prev.map((w) =>
               w === target
@@ -801,7 +801,7 @@ export default function App() {
         }
       }
 
-      const targetId = snapshot.active_dataset_id ?? snapshot.datasets[0]?.dataset_id ?? null;
+      const targetId = snapshot.report?.dataset_id ?? snapshot.active_dataset_id ?? snapshot.datasets[0]?.dataset_id ?? null;
       const target = next.find((w) => w.sessionId === sid && w.datasetId === targetId);
       const clearedAt = outputsClearedSeqRef.current[sid] ?? 0;
       if (clearedAt > 0 && !snapshot.report) {
@@ -1322,10 +1322,10 @@ export default function App() {
 
   const streamText = activeChatIdResolved ? streamTextRef.current[activeChatIdResolved] ?? "" : "";
   const progress = activeChatIdResolved ? progressRef.current[activeChatIdResolved] ?? null : null;
-  // 直链无法带请求头：多用户模式必须拼 ?token=（否则审阅卡「查看图表」401）
+  // 兼容没有来源标识的旧报告，完整链接由审阅卡生成。
   const artifactBase =
     activeChat && activeChat.datasetId
-      ? withToken(`/data/${activeChat.sessionId}/${activeChat.datasetId}/artifacts`)
+      ? `/data/${activeChat.sessionId}/${activeChat.datasetId}/artifacts`
       : "";
 
   // ---- 三区布局：桌面（lg+）三栏并排可拖拽调宽；窄屏由顶部 Tab 切换单栏 ----

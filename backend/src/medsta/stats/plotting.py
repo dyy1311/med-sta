@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import pathlib
+import uuid
 from typing import Any
 
 import matplotlib
@@ -325,6 +326,12 @@ def apply_plot_style(
             _apply_ticks(item, yticks, "y")
 
 
+def _chart_path(directory: pathlib.Path, name: str) -> pathlib.Path:
+    """后续同名图不能覆盖历史报告引用的文件。"""
+    path = directory / name
+    return directory / f"{uuid.uuid4().hex}_{name}" if path.exists() else path
+
+
 def render_chart(
     df: pd.DataFrame,
     step: Any,
@@ -581,7 +588,7 @@ def render_chart(
     apply_plot_style(fig, style_axes, step, index, faceted=faceted, chart=chart)
     fig.tight_layout()
     suffix = "jpg" if image_format == "jpg" else image_format
-    path = artifact_dir / f"step_{index}_{step.method}_{chart}.{suffix}"
+    path = _chart_path(artifact_dir, f"step_{index}_{step.method}_{chart}.{suffix}")
     fig.savefig(path, dpi=110)
     plt.close(fig)
     return path
@@ -652,7 +659,7 @@ def render_combined(paths: list[pathlib.Path], artifact_dir: pathlib.Path) -> pa
     for ax in axes[len(paths):]:
         ax.axis("off")
     fig.tight_layout()
-    out = artifact_dir / "charts_combined.png"
+    out = _chart_path(artifact_dir, "charts_combined.png")
     fig.savefig(out, dpi=110)
     plt.close(fig)
     return out

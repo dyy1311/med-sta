@@ -144,6 +144,7 @@ export interface ReportStep {
 }
 
 export interface ExecutionReport {
+  dataset_id?: string;
   report_id?: string;
   steps: ReportStep[];
   interpretation?: Interpretation | null;

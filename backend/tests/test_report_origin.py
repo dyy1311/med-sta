@@ -1,0 +1,107 @@
+"""跨工作表、同名文件和重启后的导出必须指向原分析。"""
+import hashlib
+import io
+import json
+import zipfile
+
+from fastapi.testclient import TestClient
+
+from medsta.app import create_app
+from medsta.session.manager import manager
+from tests.helpers import collect_until, upload_csv
+
+
+def _run(ws, column="value", *, clean=False):
+    steps = [{"method": "describe", "target_columns": [column], "chart_type": "histogram"}]
+    if clean:
+        steps.insert(0, {"method": "dedupe", "target_columns": [], "chart_type": "none"})
+    ws.send_json({"type": "run_chain", "steps": steps})
+    _, review = collect_until(ws, {"review_request"})
+    assert review["type"] == "review_request", review
+    assert all(step["status"] == "success" for step in review["report"]["steps"])
+    ws.send_json({"type": "review", "decision": "accept"})
+    _, delivery = collect_until(ws, {"delivered"})
+    assert delivery["type"] == "delivered"
+    return review["report"]
+
+
+def _image(client, url):
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response.content.startswith(b"\x89PNG")
+    return hashlib.sha256(response.content).hexdigest()
+
+
+def test_export_origin_survives_switch_and_restart(client, session_id, data_root):
+    sid = session_id
+    a = upload_csv(client, sid, name="first.csv")["dataset_id"]
+    b = upload_csv(client, sid, b"value,age\n1,30\n2,30\n3,31\n10,90\n", "second.csv")["dataset_id"]
+    workspace = f"/sessions/{sid}/workspace"
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        assert client.post(f"{workspace}/{a}/activate").is_success
+        first = _run(ws)
+        rid = first["report_id"]
+        image = f"/export/{sid}/0?format=png&report_id={rid}"
+        original = _image(client, image)
+        assert client.post(f"{workspace}/{b}/activate").is_success
+        second = _run(ws, "age")
+        latest = _image(client, f"/export/{sid}/0?format=png")
+        assert original != latest
+        assert _image(client, image) == original
+        doc = client.get(f"/report/{sid}?format=md&report_id={rid}")
+        assert "first.csv" in doc.text and "second.csv" not in doc.text
+        assert first["dataset_id"] == a and second["dataset_id"] == b
+        assert client.post(f"{workspace}/{a}/activate").is_success
+
+    manager.clear()
+    with TestClient(create_app(data_root=data_root)) as reopened:
+        assert "second.csv" in reopened.get(f"/report/{sid}?format=md").text
+        assert _image(reopened, f"/export/{sid}/0?format=png") == latest
+        assert reopened.get(image).status_code == 404
+        assert reopened.get(f"/report/{sid}?report_id={rid}").status_code == 404
+
+
+def test_same_dataset_retains_original_docx_chart(client, session_id):
+    sid = session_id
+    upload_csv(client, sid)
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        first = _run(ws)
+        original = _image(client, f"/export/{sid}/0?format=png")
+        _run(ws, "age")
+    doc = client.get(f"/report/{sid}?report_id={first['report_id']}")
+    with zipfile.ZipFile(io.BytesIO(doc.content)) as archive:
+        assert hashlib.sha256(archive.read("word/media/image1.png")).hexdigest() == original
+
+
+def test_chart_export_uses_cleaned_input_without_workspace_writes(client, session_id):
+    sid = session_id
+    upload_csv(client, sid, b"value\n1\n1\n1\n2\n4\n8\n")
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        report = _run(ws, clean=True)
+    directory = manager.get(sid).data.artifact_dir
+    original = hashlib.sha256((directory / report["steps"][1]["artifact"]).read_bytes()).hexdigest()
+    before = {p: p.stat().st_mtime_ns for p in directory.iterdir()}
+    assert _image(client, f"/export/{sid}/1?format=png") == original
+    assert client.get(f"/export/{sid}/1?format=jpg").is_success
+    assert {p: p.stat().st_mtime_ns for p in directory.iterdir()} == before
+
+
+def test_legacy_snapshot_with_ambiguous_origin_preserves_table_only(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid)
+    upload_csv(client, sid, name="other.csv")
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _run(ws)
+    path = data_root / sid / "snapshot.json"
+    snapshot = json.loads(path.read_text())
+    snapshot.pop("report_plan")
+    snapshot["report"].pop("dataset_id")
+    path.write_text(json.dumps(snapshot))
+
+    manager.clear()
+    with TestClient(create_app(data_root=data_root)) as reopened:
+        assert reopened.get(f"/export/{sid}/0?format=csv").is_success
+        for url in (f"/report/{sid}", f"/export/{sid}/0?format=png"):
+            response = reopened.get(url)
+            assert response.status_code == 404
+            assert "来源" in response.json()["detail"]

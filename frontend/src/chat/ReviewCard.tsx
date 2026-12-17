@@ -1,3 +1,4 @@
+import { withToken } from "../api/client";
 import { useState } from "react";
 import { CheckCheck, PencilLine, TrendingUp, TriangleAlert } from "lucide-react";
 import type { ExecutionReport } from "../types";
@@ -66,12 +67,14 @@ function MethodNote({ note }: { note: string }) {
 export default function ReviewCard({
   report,
   delivered,
+  sessionId,
   artifactBase,
   onAccept,
   onRevise,
   submitted = false,
   onGoWorkspace,
 }: Props) {
+  const directory = report.dataset_id ? `/data/${sessionId}/${report.dataset_id}/artifacts` : artifactBase;
   const [revising, setRevising] = useState(false);
   const [note, setNote] = useState("");
   const warnings = report.steps
@@ -113,7 +116,7 @@ export default function ReviewCard({
               <span className="font-medium text-ink">{step.title}</span>
               {step.artifact && (
                 <a
-                  href={`${artifactBase}/${step.artifact}`}
+                  href={withToken(`${directory}/${step.artifact}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="ml-auto cursor-pointer text-xs text-primary hover:underline"

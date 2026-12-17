@@ -231,6 +231,10 @@ describe("ChartCard", () => {
       "href",
       "/export/s1/0?format=xlsx&report_id=abc12345"
     );
+    expect(screen.getByRole("link", { name: "导出报告" })).toHaveAttribute(
+      "href",
+      "/report/s1?style=academic&format=docx&report_id=abc12345"
+    );
   });
 
   it("导出报告：风格与格式选择正确拼入下载链接（040）", () => {

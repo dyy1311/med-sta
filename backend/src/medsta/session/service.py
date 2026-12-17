@@ -23,7 +23,7 @@ from medsta.data.parser import load_table
 from medsta.data.profiler import VALID_COLUMN_TYPES, apply_column_type, profile_dataframe
 from medsta.errors import AppError, ErrorCode, ToolValidationError
 from medsta.pipeline.workflow import AnalysisWorkflow
-from medsta.session.manager import InvalidStateTransition, SessionStatus, manager
+from medsta.session.manager import InvalidStateTransition, SessionData, SessionStatus, manager
 from medsta.session.persistence import SNAPSHOT_VERSION, SessionStore
 from medsta.stats.registry import HARD_ISSUE_CODES, ToolIssue, get_tool, validate_plan
 
@@ -116,6 +116,7 @@ class SessionService:
         self._revision_notes: dict[str, str] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._reports: dict[str, dict] = {}
+        self._report_plans: dict[str, dict[str, AnalysisPlan]] = {}
         self._report_history: dict[str, dict[str, dict]] = {}  # session -> report_id -> report
         # 工作区清空产出后的事件 seq：刷新回放时丢掉该 seq 及更早的报告，避免旧图回魂
         self._outputs_cleared_seq: dict[str, int] = {}
@@ -221,6 +222,8 @@ class SessionService:
         """组装会话快照：只含重建所需最小状态，不含 DataFrame 数据。"""
         import datetime
 
+        report = self._reports.get(session_id)
+        report_plan = self._report_plans.get(session_id, {}).get((report or {}).get("report_id", ""))
         datasets = []
         for ds_id, data in session.datasets.items():
             datasets.append(
@@ -246,7 +249,8 @@ class SessionService:
             "plan": (
                 session.plan.model_dump() if isinstance(session.plan, AnalysisPlan) else None
             ),
-            "report": self._reports.get(session_id),
+            "report": report,
+            "report_plan": report_plan.model_dump() if report_plan else None,
             "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),
             "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         }
@@ -286,9 +290,6 @@ class SessionService:
             for dataset_id, data in session.datasets.items()
         ]
         report = self._reports.get(session_id)
-        plan = self._plans.get(session_id)
-        if report is not None and isinstance(plan, AnalysisPlan):
-            self._stamp_plot_style(report, plan)
         return {
             "session_id": session_id,
             "status": session.status.value,
@@ -361,6 +362,7 @@ class SessionService:
         self._cancel_interpretation(session_id)
         self._reports.pop(session_id, None)
         self._report_history.pop(session_id, None)
+        self._report_plans.pop(session_id, None)
         self._wipe_output_artifacts(session)
         frame = await self.broadcast(session_id, {"type": "workspace_outputs_cleared"})
         seq = frame.get("seq")
@@ -390,6 +392,7 @@ class SessionService:
         self._plans.pop(session_id, None)
         self._reports.pop(session_id, None)
         self._report_history.pop(session_id, None)
+        self._report_plans.pop(session_id, None)
         self._outputs_cleared_seq.pop(session_id, None)
         self._revision_notes.pop(session_id, None)
         self._pending_chats.pop(session_id, None)
@@ -490,6 +493,14 @@ class SessionService:
                     or not all(isinstance(step, dict) for step in report["steps"])
                 ):
                     raise ValueError("快照报告结构无效")
+                report_plan = None
+                if report:
+                    if snapshot.get("report_plan") is not None:
+                        report_plan = AnalysisPlan.model_validate(snapshot["report_plan"])
+                    elif "dataset_id" not in report and len(session.datasets) == 1:
+                        # 旧快照只有单表时才可推断归属。多表不能用当前选中项代替。
+                        report["dataset_id"] = next(iter(session.datasets))
+                        report_plan = plan
             except Exception as exc:
                 # 仅撤销本轮的内存登记，保留磁盘原件，允许修复后再恢复。
                 manager.delete(session_id)
@@ -505,11 +516,31 @@ class SessionService:
                 report["report_id"] = report_id
                 self._reports[session_id] = report
                 self._report_history.setdefault(session_id, {})[report_id] = report
+                if report_plan is not None:
+                    self._report_plans.setdefault(session_id, {})[report_id] = report_plan
+                    self._stamp_plot_style(report, report_plan)
             cleared_seq = snapshot.get("outputs_cleared_seq")
             if isinstance(cleared_seq, int):
                 self._outputs_cleared_seq[session_id] = cleared_seq
             restored += 1
         return restored
+
+    def report_source(
+        self, session_id: str, report: dict
+    ) -> tuple[SessionData | None, AnalysisPlan | None]:
+        """只按执行时的绑定定位，切换工作表、讨论新方案都不改变既有报告。"""
+        session = manager.get(session_id)
+        data = session.datasets.get(report.get("dataset_id", "")) if session else None
+        plan = self._report_plans.get(session_id, {}).get(report.get("report_id", ""))
+        return data, plan
+
+    def _save_report(self, session_id: str, report: dict, plan: AnalysisPlan) -> None:
+        report_id = report["report_id"]
+        self._stamp_plot_style(report, plan)
+        self._report_plans.setdefault(session_id, {})[report_id] = plan.model_copy(deep=True)
+        self._report_history.setdefault(session_id, {})[report_id] = report
+        self._reports[session_id] = report
+        self._persist(session_id)
 
     @property
     def reports(self) -> dict[str, dict]:
@@ -1172,7 +1203,7 @@ class SessionService:
             # 后台驱动执行：WS 收包循环在计算期间保持可用（P1），
             # 审阅请求 / 失败错误 / 补图建议均经事件流异步下发
             self._tasks[session_id] = asyncio.create_task(
-                self._execution_task(session_id, workflow, execution, send)
+                self._execution_task(session_id, session.active_dataset_id, workflow, execution, send)
             )
         except ToolValidationError as exc:
             await self._teardown_workflow(session_id, reason="plan validation failed")
@@ -1203,7 +1234,7 @@ class SessionService:
             )
 
     async def _execution_task(
-        self, session_id: str, workflow: AnalysisWorkflow, execution: Any, send: SendFn
+        self, session_id: str, dataset_id: str | None, workflow: AnalysisWorkflow, execution: Any, send: SendFn
     ) -> None:
         """后台驱动执行至审阅等待：启动 → 审阅 → 报告 / 解读 / 补图建议下发。"""
         try:
@@ -1215,15 +1246,13 @@ class SessionService:
                 return
             session = manager.get(session_id)
             plan = self._plans.get(session_id)
-            if session is None or session.data is None or not isinstance(plan, AnalysisPlan):
+            data = session.datasets.get(dataset_id) if session and dataset_id else None
+            if data is None or not isinstance(plan, AnalysisPlan):
                 return
             report = payload.get("report", {})
-            report_id = uuid.uuid4().hex[:8]
-            report["report_id"] = report_id
-            self._stamp_plot_style(report, plan)
-            self._reports[session_id] = report
-            self._report_history.setdefault(session_id, {})[report_id] = report
-            self._persist(session_id)
+            report["report_id"] = uuid.uuid4().hex[:8]
+            report["dataset_id"] = dataset_id
+            self._save_report(session_id, report, plan)
             logger.debug("flow review ready %s", session_id[:8])
             await send({"type": "review_request", "report": report})
             await self._register_imputed_datasets(session_id, report, send)
@@ -1232,7 +1261,7 @@ class SessionService:
             for index, plan_step in enumerate(plan.steps):
                 step_report = report["steps"][index]
                 if step_report.get("table") and not step_report.get("artifact"):
-                    options = self._plot_options(plan_step, session.data.df)
+                    options = self._plot_options(plan_step, data.df)
                     if options:
                         suggestions.append(
                             {"step_index": index, "title": plan_step.title, "charts": options}
@@ -1314,7 +1343,7 @@ class SessionService:
         session = manager.get(session_id)
         if session is None:
             return
-        source_id = session.active_dataset_id
+        source_id = report.get("dataset_id")
         for index, step in enumerate(report.get("steps") or []):
             for payload_key, imputed_flag, fallback in (
                 ("imputed_dataset", True, "插补数据集"),
@@ -1361,8 +1390,7 @@ class SessionService:
         """后台生成解读：不阻塞 review_request，失败静默。"""
         if not self._interpret_config.enabled or self._interpret_agent is None:
             return
-        plan = self._plans.get(session_id)
-        data = getattr(session, "data", None)
+        data, plan = self.report_source(session_id, report)
         if not isinstance(plan, AnalysisPlan) or data is None:
             return
         signature = _step_signature(report)
@@ -1561,7 +1589,7 @@ class SessionService:
                     ).to_event()
                 )
                 return
-            report = execution.result.get_state("report")
+            report = self._reports.get(session_id) or execution.result.get_state("report")
             manager.transition(session_id, SessionStatus.DELIVERED)
             # 落盘先于送达：客户端看到 delivered 时交付态已持久化，
             # 也避免 accept 后立即断连把 persist 连同 await 链一起取消
@@ -1678,17 +1706,14 @@ class SessionService:
 
     async def _on_plot_later(self, session_id: str, event: dict, send: SendFn) -> None:
         # 表格型步骤补绘图：单步渲染并更新报告。
-        import pathlib as _pathlib
-
         from medsta.stats.plotting import render_chart
-        from medsta.stats.registry import get_tool
 
-        session = manager.get(session_id)
-        report = self._reports.get(session_id)
-        plan = self._plans.get(session_id)
-        if session is None or session.data is None or report is None or plan is None:
-            await send(AppError(ErrorCode.NO_ACTIVE_RUN, "没有可补绘图的执行").to_event())
+        context = self._retry_preconditions(session_id)
+        if context is None:
+            await send(AppError(ErrorCode.NO_ACTIVE_RUN, "请先切换到该报告的原工作表").to_event())
             return
+        session, report, plan = context
+        data = session.data
         try:
             index = int(event.get("step_index", -1))
         except (TypeError, ValueError):
@@ -1734,17 +1759,17 @@ class SessionService:
             plan.steps[index] = step
         # 补图必须用该节点当时看到的表：上游插补/清洗的产物不能退回原始数据
         frame = await asyncio.to_thread(
-            self._input_frame,
+            self.input_frame,
             plan,
-            session.data.df,
-            session.data.artifact_dir,
+            data.df,
+            data.artifact_dir,
             index,
         )
         path = await asyncio.to_thread(
             render_chart,
             frame,
             step,
-            _pathlib.Path(session.data.artifact_dir),
+            data.artifact_dir,
             index,
             result=report["steps"][index].get("result"),
         )
@@ -1755,8 +1780,8 @@ class SessionService:
         report["steps"][index]["plot_style"] = style_from_params(step.params)
         result_body = report["steps"][index].setdefault("result", {})
         result_body["plot_rev"] = int(result_body.get("plot_rev") or 0) + 1
-        self._reports[session_id] = report
-        self._persist(session_id)
+        self._plans[session_id] = plan
+        self._save_report(session_id, report, plan)
         await send({"type": "review_request", "report": report, "updated": True})
 
     # ---- 工作链推荐模板：AI 一键匹配（宿主筛候选 + 逐步校验） ----
@@ -1839,18 +1864,16 @@ class SessionService:
         """读取重试所需上下文（数据 / 报告 / 方案），缺失时返回 None。"""
         session = manager.get(session_id)
         report = self._reports.get(session_id)
-        plan = self._plans.get(session_id)
-        if (
-            session is None
-            or session.data is None
-            or report is None
-            or not isinstance(plan, AnalysisPlan)
-        ):
+        if session is None or report is None:
             return None
-        return session, report, plan
+        data, plan = self.report_source(session_id, report)
+        if data is None or data is not session.data or plan is None:
+            return None
+        return session, report, plan.model_copy(deep=True)
 
-    def _input_frame(
-        self, plan: AnalysisPlan, df: pd.DataFrame, artifact_dir: Any, start: int
+    @staticmethod
+    def input_frame(
+        plan: AnalysisPlan, df: pd.DataFrame, artifact_dir: Any, start: int
     ) -> pd.DataFrame:
         """重放 start 之前的数据产出型节点，得到该节点应使用的表。
 
@@ -1884,11 +1907,13 @@ class SessionService:
         indexes = rerun_indexes(plan, start)
         self._busy.add(session_id)
         try:
-            artifact_dir = session.data.artifact_dir
+            data, _ = self.report_source(session_id, report)
+            assert data is not None
+            artifact_dir = data.artifact_dir
             for index in indexes:
                 step = plan.steps[index]
                 df = await asyncio.to_thread(
-                    self._input_frame, plan, session.data.df, artifact_dir, index
+                    self.input_frame, plan, data.df, artifact_dir, index
                 )
                 await send(
                     {
@@ -1920,8 +1945,8 @@ class SessionService:
                     }
                 )
             session.plan = plan
-            self._stamp_plot_style(report, plan)
-            self._persist(session_id)
+            self._plans[session_id] = plan
+            self._save_report(session_id, report, plan)
             await send({"type": "review_request", "report": report, "updated": True})
         finally:
             self._busy.discard(session_id)
@@ -1968,8 +1993,6 @@ class SessionService:
                 update["chart_type"] = str(overrides["chart_type"])
             if update:
                 plan.steps[index] = plan.steps[index].model_copy(update=update)
-                session.plan = plan
-                self._plans[session_id] = plan
         issues = [
             issue
             for issue in validate_plan(plan, session.data.df)

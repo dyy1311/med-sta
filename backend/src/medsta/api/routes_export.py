@@ -4,13 +4,12 @@ from __future__ import annotations
 import io
 import json
 import pathlib
+import tempfile
 from urllib.parse import quote
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
-
-from medsta.session.manager import manager
 
 router = APIRouter()
 
@@ -56,14 +55,38 @@ def export_step(
         report = service.reports.get(session_id)
     report_steps = (report or {}).get("steps") or []
     # 负数下标会让 Python 静默导出别的步骤：显式拒绝
+    if report is None and report_id:
+        raise HTTPException(status_code=404, detail="历史报告不可用，重启后仅保留最近一次报告")
     if report is None or step_index < 0 or step_index >= len(report_steps):
         raise HTTPException(status_code=404, detail="执行报告不存在")
     step = report["steps"][step_index]
+    if format in _IMAGE_MEDIA_TYPES:
+        data, plan = service.report_source(session_id, report)
+        if data is None or plan is None or step_index >= len(plan.steps):
+            raise HTTPException(status_code=404, detail="缺少报告来源，请使用原工作表重新分析")
+        plan_step = plan.steps[step_index]
+        if plan_step.chart_type == "none" or not step.get("artifact"):
+            raise HTTPException(status_code=404, detail="该步骤无可导出的图表")
+        from medsta.stats.plotting import render_chart
+
+        # 按执行时的输入重绘。清洗和插补产生的中间文件也只能写到临时目录。
+        with tempfile.TemporaryDirectory() as temp:
+            directory = pathlib.Path(temp)
+            frame = service.input_frame(plan, data.df, directory, step_index)
+            path = render_chart(
+                frame, plan_step, directory, step_index,
+                result=step.get("result", {}), image_format=format,
+            )
+            return Response(
+                content=path.read_bytes(),
+                media_type=_IMAGE_MEDIA_TYPES[format],
+                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(path.name)}"},
+            )
+
     table = step.get("table")
     if not table:
         raise HTTPException(status_code=404, detail="该步骤无可导出的表格")
 
-    frame = _sanitize_frame(pd.DataFrame(table["rows"], columns=table["columns"]))
     safe_title = step.get("title", f"step_{step_index}").replace("/", "_")[:40]
 
     if format == "json":
@@ -88,34 +111,7 @@ def export_step(
             },
         )
 
-    if format in _IMAGE_MEDIA_TYPES:
-        # 图多格式导出：按需重渲染（PNG 落盘产物之外按请求生成）
-        plan = request.app.state.service.plans.get(session_id)
-        session = manager.get(session_id)
-        if plan is None or session is None or session.data is None or step_index >= len(plan.steps):
-            raise HTTPException(status_code=404, detail="该步骤无可导出的图表")
-        plan_step = plan.steps[step_index]
-        if plan_step.chart_type == "none":
-            raise HTTPException(status_code=404, detail="该步骤未配置图表，无法导出图片")
-        from medsta.stats.plotting import render_chart
-
-        artifact_dir = pathlib.Path(session.data.artifact_dir)
-        path = render_chart(
-            session.data.df,
-            plan_step,
-            artifact_dir,
-            step_index,
-            result=step.get("result", {}),
-            image_format=format,
-        )
-        return Response(
-            content=path.read_bytes(),
-            media_type=_IMAGE_MEDIA_TYPES[format],
-            headers={
-                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(path.name)}"
-            },
-        )
-
+    frame = _sanitize_frame(pd.DataFrame(table["rows"], columns=table["columns"]))
     if format == "csv":
         content = frame.to_csv(index=False).encode("utf-8-sig")
         media = "text/csv; charset=utf-8"

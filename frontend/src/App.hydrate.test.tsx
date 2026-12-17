@@ -285,3 +285,41 @@ it.each([[5, "categorical"], [6, "text"]] as const)(
     expect(screen.getByLabelText("group 的列类型")).toHaveValue(expected);
   },
 );
+
+it("快照和回放按报告的来源表归档，切换到原表才显示该报告", async () => {
+  const report = { ...REPORT_WITH_ID, dataset_id: "d1" };
+  localStorage.setItem("medsta_token", "demo");
+  const snapshot = snapshotOf("s1", "d2", "second.csv", report);
+  snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d1", name: "first.csv", active: false });
+  setup([{ session_id: "s1", dataset_id: "d2", name: "second.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => snapshot,
+  });
+  render(<App />);
+  const tab = await screen.findByText("first.csv");
+  expect(screen.queryByText("统计表交付（1）")).not.toBeInTheDocument();
+  act(() => {
+    FakeWebSocket.latest().emit({ type: "review_request", report, seq: 10 });
+  });
+  expect(screen.queryByText("统计表交付（1）")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "查看图表" })).toHaveAttribute(
+    "href", "/data/s1/d1/artifacts/step_0_describe_histogram.png?token=demo"
+  );
+  fireEvent.click(tab);
+  expect(await screen.findByText("统计表交付（1）")).toBeInTheDocument();
+});
+
+it("快照先到再回放两轮报告时，导出链接指向最后一轮", async () => {
+  setup([{ session_id: "s1", dataset_id: "d1", name: "cohort.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => snapshotOf("s1", "d1", "cohort.csv", REPORT_WITH_ID),
+  });
+  render(<App />);
+  await screen.findByRole("link", { name: "导出报告" });
+  act(() => {
+    const ws = FakeWebSocket.latest();
+    ws.emit({ type: "review_request", report: { ...REPORT, report_id: "old" }, seq: 1 });
+    ws.emit({ type: "review_request", report: REPORT_WITH_ID, seq: 2 });
+  });
+  expect(screen.getByRole("link", { name: "导出报告" })).toHaveAttribute(
+    "href", "/report/s1?style=academic&format=docx&report_id=r1"
+  );
+});
