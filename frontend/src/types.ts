@@ -77,10 +77,8 @@ export interface StepDelivery {
   error?: { code: string; message: string; hint?: string } | null;
 }
 
-/** 变量类型四槽位 */
-export type ColumnType = "continuous" | "ordinal" | "categorical" | "index";
-
-export const COLUMN_TYPE_LABELS: Record<string, string> = {
+/** 工作区、批量编辑与确认卡共用的列类型 */
+const columnLabels = {
   continuous: "数值-连续型",
   ordinal: "数值-等级型",
   categorical: "类别型",
@@ -89,6 +87,10 @@ export const COLUMN_TYPE_LABELS: Record<string, string> = {
   boolean: "布尔",
   text: "文本",
 };
+
+export type ColumnType = keyof typeof columnLabels;
+export const COLUMN_TYPE_LABELS: Readonly<Record<string, string>> = columnLabels;
+export const COLUMN_TYPE_OPTIONS = Object.entries(columnLabels);
 
 export interface ColumnProfile {
   name: string;

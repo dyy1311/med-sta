@@ -184,3 +184,21 @@ def test_type_roundtrip(kind) -> None:
         column = profile.columns["v"]
         assert (column.stats["count"], column.missing) == expected
     pd.testing.assert_frame_equal(df, original)
+
+
+@pytest.mark.parametrize("values, kind", [
+    ([True, False], "boolean"),
+    (pd.to_datetime(["2025-01-01", None]), "datetime"),
+])
+def test_native_type_to_numeric(values, kind) -> None:
+    df = pd.DataFrame({"v": values})
+    profile = profile_dataframe(df)
+    original = profile.model_copy(deep=True)
+    apply_column_type(df, profile, "v", "continuous")
+    column = profile.columns["v"]
+    if kind == "boolean":
+        assert column.stats["mean"] == 0.5
+    else:
+        assert column.missing == 1 and column.stats["count"] == 1
+    apply_column_type(df, profile, "v", kind)
+    assert profile == original

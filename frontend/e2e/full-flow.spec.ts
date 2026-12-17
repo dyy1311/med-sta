@@ -98,3 +98,28 @@ test("能力抽屉与上传失败提示（真实前后端契约）", async ({ pa
   await expect(page.getByText("上传失败", { exact: true })).toBeVisible();
   await expect(page.getByText(/不支持的文件类型/)).toBeVisible();
 });
+
+test("混合值切换类型后，刷新仍保留正确的缺失数", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTitle("新建会话空间").click();
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "mixed.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("id,mixed\n1,2\n2,absent\n3,\n"),
+  });
+  await expect(page.getByText(/数据「mixed.csv」已绑定当前会话/)).toBeVisible();
+  const workspace = page.getByRole("button", { name: /工作区（1）/ });
+  await workspace.click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "mixed", exact: true }) });
+  const type = row.getByRole("combobox");
+  const missing = row.getByRole("cell").nth(3);
+  await expect(missing).toHaveText("1");
+  await type.selectOption("continuous");
+  await expect(missing).toHaveText("2");
+  await type.selectOption("categorical");
+  await expect(missing).toHaveText("1");
+  await page.reload();
+  await workspace.click();
+  await expect(type).toHaveValue("categorical");
+  await expect(missing).toHaveText("1");
+});
