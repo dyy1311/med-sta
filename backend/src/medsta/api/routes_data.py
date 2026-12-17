@@ -189,7 +189,7 @@ async def clear_workspace_outputs(session_id: str, request: Request) -> dict:
     except KeyError:
         raise HTTPException(status_code=404, detail="会话不存在") from None
     except AppError as exc:
-        status = 409 if exc.code == ErrorCode.SESSION_BUSY else 400
+        status = {ErrorCode.SESSION_BUSY: 409, ErrorCode.EXECUTION_FAILED: 500}.get(exc.code, 400)
         raise HTTPException(status_code=status, detail=exc.message) from exc
 
 

@@ -98,6 +98,12 @@ interface Props {
   onRestyleChart?: (stepIndex: number, chartType: string, style: PlotStyle, method: string) => void;
 }
 
+function collectTables(reports: ExecutionReport[]) {
+  return reports.flatMap(report => report.steps.flatMap((step, reportIndex) =>
+    step.table?.rows?.length ? [{ report, step, reportIndex }] : []
+  ));
+}
+
 export default function WorkspacePanel({
   sessionId,
   workspaces,
@@ -164,13 +170,15 @@ export default function WorkspacePanel({
     setPaneH(null);
   };
   const active = workspaces.find((workspace) => workspace.datasetId === activeId) ?? workspaces[0];
-  const reports = active?.reports ?? [];
-  // 统计表按轮次保留（可对照前后两次执行）
-  const tableSteps = reports.flatMap((report) =>
-    report.steps
-      .filter((step) => step.table?.rows?.length)
-      .map((step) => ({ report, step, reportIndex: report.steps.indexOf(step) }))
-  );
+  // 来源不明的旧多表结果只能按会话下载，不能计入任一原表的轮次。
+  const ambiguous = (report: ExecutionReport) => !report.dataset_id && workspaces.length > 1;
+  const reports = (active?.reports ?? []).filter(report => !ambiguous(report));
+  const legacy = workspaces.flatMap(tab => tab.reports.filter(ambiguous));
+  const tableGroups = [
+    { title: "统计表交付", tables: collectTables(reports) },
+    { title: "来源未知的旧结果表", tables: collectTables(legacy) },
+  ].filter(group => group.tables.length > 0);
+  const tableCount = tableGroups.reduce((count, group) => count + group.tables.length, 0);
   // 实时图表倒序：所有轮次都展示，最新交付的在最上面
   const latestReport = reports[reports.length - 1];
   const exportReport = exportChoice && exportChoice.latest === latestReport?.report_id
@@ -216,7 +224,7 @@ export default function WorkspacePanel({
           Object.keys(step.result ?? {}).filter((key) => key !== "method_note").length > 0
       )
   );
-  const hasTables = tableSteps.length > 0 || resultOnlySteps.length > 0;
+  const hasTables = tableCount > 0 || resultOnlySteps.length > 0;
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -534,7 +542,7 @@ export default function WorkspacePanel({
                 <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 text-xs font-medium leading-relaxed text-primary-dark">
                   表格
-                  {`（${tableSteps.length + resultOnlySteps.length}）`}
+                  {`（${tableCount + resultOnlySteps.length}）`}
                 </span>
                 <CollapseToggle
                   collapsed={folded.table}
@@ -544,22 +552,22 @@ export default function WorkspacePanel({
               </div>
               {!folded.table && (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            {tableSteps.length > 0 && (
-              <div data-testid="table-delivery">
+            {tableGroups.map(({ title, tables }) => (
+              <div key={title} data-testid="table-delivery">
                 <div className="mb-2 flex items-center gap-2">
                   <FileSpreadsheet className="h-4 w-4 text-primary" />
                   <span className="text-sm font-semibold text-primary-dark">
-                    统计表交付（{tableSteps.length}）
+                    {title}（{tables.length}）
                   </span>
                   <CollapseToggle
-                    collapsed={Boolean(collapsed.tables)}
-                    label="统计表交付"
-                    onToggle={() => toggleSection("tables")}
+                    collapsed={Boolean(collapsed[title])}
+                    label={title}
+                    onToggle={() => toggleSection(title)}
                   />
                 </div>
-                {!collapsed.tables && (
+                {!collapsed[title] && (
                 <div className="space-y-3">
-                  {tableSteps.map(({ step, report, reportIndex }) => (
+                  {tables.map(({ step, report, reportIndex }) => (
                     <div
                       // 跨报告可能同名同下标步骤：key 需带报告标识，否则 React 复用错行
                       key={`${report.report_id ?? reportIndex}-${reportIndex}-${step.title}`}
@@ -629,7 +637,7 @@ export default function WorkspacePanel({
                 </div>
                 )}
               </div>
-            )}
+            ))}
             {resultOnlySteps.length > 0 && (
               <div>
                 <div className="mb-2 flex items-center gap-2">

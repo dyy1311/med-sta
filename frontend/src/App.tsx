@@ -595,9 +595,11 @@ export default function App() {
               if (event.report.report_id
                 ? item.report.report_id !== event.report.report_id
                 : index !== lastReview) return item;
+              if (replaySeq != null && item.seq != null && replaySeq <= item.seq) return item;
               changed = true;
               return {
                 ...item,
+                seq: replaySeq ?? item.seq,
                 report: {
                   ...event.report,
                   interpretation: event.report.interpretation ?? item.report.interpretation,
@@ -818,7 +820,7 @@ export default function App() {
       sid,
       (event) => {
         const seq = (event as unknown as { seq?: number }).seq;
-        if (typeof seq === "number") lastSeqRef.current[sid] = seq;
+        if (typeof seq === "number") lastSeqRef.current[sid] = Math.max(lastSeqRef.current[sid] ?? 0, seq);
         handlerRef.current(sid, event);
       },
       undefined,

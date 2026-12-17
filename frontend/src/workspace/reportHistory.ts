@@ -1,11 +1,16 @@
 import type { ExecutionReport, WorkspaceSnapshot, WorkspaceTab } from "../types";
 
 export function upsertReport(reports: ExecutionReport[], report: ExecutionReport, updated = false) {
-  if (report.report_id) {
-    // 旧服务端只返回末轮，按回放顺序将同编号的最终版本移至末尾。
-    return [...reports.filter(item => item.report_id !== report.report_id), report];
-  }
-  return [...(updated ? reports.slice(0, -1) : reports), report];
+  if (!report.report_id) return [...(updated ? reports.slice(0, -1) : reports), report];
+  const same = reports.find(item => item.report_id === report.report_id);
+  const seq = report.eventSeq;
+  if (seq != null && same?.eventSeq != null && seq <= same.eventSeq) return reports;
+
+  // 快照后的事件也可能乱序。迟到的旧轮仍可见，不能抢占最新轮的导出入口。
+  const next = reports.filter(item => item !== same);
+  const index = seq == null ? -1 : next.findIndex(item => item.eventSeq != null && item.eventSeq > seq);
+  next.splice(index < 0 ? next.length : index, 0, report);
+  return next;
 }
 
 export function clearReports(tabs: WorkspaceTab[], sid: string, seq?: number | null) {

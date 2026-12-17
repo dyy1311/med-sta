@@ -97,9 +97,9 @@ Both the workspace and confirmation card offer continuous, ordinal, categorical,
 
 **Exporting a report**　Select the source table in the workspace. After multiple runs, use **报告轮次** to choose a run on that table. The latest is selected by default. Choose the style and format, then click **导出报告** for Word, PDF or Markdown. The selector only changes the full report. Each chart and table keeps its own download link. The API accepts `GET /report/{session_id}?report_id={report_id}&format=docx`. Find the report ID in the workspace snapshot or review event.
 
-Starting with 0.2.0, saved reports and their plans survive restarts. Each run uses additional disk space. Chat history cannot restore unsaved pre-upgrade runs or missing or damaged archives. If a download returns 404, rerun the analysis on the original table. An older multi-table snapshot without a source ID supports saved table downloads only. Older single-table snapshots can export saved reports, but redrawing charts requires a saved plan. Clearing outputs disables chart links on previous review cards.
+Starting with 0.2.0, saved reports and their plans survive restarts. Each run uses additional disk space. Chat history cannot restore unsaved pre-upgrade runs or missing or damaged archives. If a download returns 404, rerun the analysis on the original table. For older multi-table snapshots without a source ID, download the saved tables under **来源未知的旧结果表**. These results stay out of each table’s report selector. Older single-table snapshots can export saved reports, but redrawing charts requires a saved plan. Clearing outputs disables chart links on previous review cards.
 
-Clearing outputs removes charts, result tables and reports. Download results first. Imported tables and registered derived datasets remain available after a restart.
+Clearing outputs removes charts, result tables and reports. Download results first. If saving the snapshot fails, the original results remain available. Check the disk and retry. If only file deletion fails, the report has already left the workspace. Retry to remove residual files. Imported tables and registered derived datasets remain available after a restart.
 
 | Mode | Who leads | What comes out |
 |---|---|---|

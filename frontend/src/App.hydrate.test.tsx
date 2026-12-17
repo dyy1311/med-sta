@@ -356,6 +356,7 @@ it("旧多表报告缺少来源时仍可取表，不拼接当前表的图表地�
     FakeWebSocket.latest().emit({ type: "review_request", report: REPORT_WITH_ID, seq: 12 });
   });
   expect(screen.getByRole("link", { name: "CSV" })).toHaveAttribute("href", "/export/s1/0?format=csv&report_id=r1");
+  expect(screen.queryByRole("link", { name: "导出报告" })).toBeNull();
   expect(screen.queryByRole("link", { name: "查看图表" })).toBeNull();
   expect(document.querySelector('img[src*="/artifacts/"]')).toBeNull();
 });
@@ -420,4 +421,51 @@ it.each([true, false])("保留快照读取期间的新报告，期间清空=%s",
   })));
   expect(screen.getByText(clear ? "统计表交付（1）" : "统计表交付（2）")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=live");
+});
+
+it("快照后的迟到回放按序插入旧轮，不回退补绘或导出轮次", async () => {
+  setup([{ session_id: "s1", dataset_id: "d1", name: "mixed.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => ({
+      ...snapshotOf("s1", "d1", "mixed.csv", null), profile_seq: 5, previous_reports: [],
+    }),
+  });
+  render(<App />);
+  await screen.findByLabelText("group 的列类型");
+  const event = (seq: number, id: string, updated = false) => ({
+    type: "review_request" as const, seq, updated,
+    report: {
+      ...REPORT, report_id: id, dataset_id: "d1",
+      steps: [{ ...REPORT.steps[0], artifact: `chart-${seq}.png` }],
+    },
+  });
+  act(() => {
+    const ws = FakeWebSocket.latest();
+    ws.emit(event(7, "latest"));
+    ws.emit(event(9, "latest", true));
+    ws.emit(event(8, "latest", true));
+    ws.emit(event(6, "prior"));
+  });
+  expect(screen.getByLabelText("报告轮次")).toHaveValue("latest");
+  expect(screen.getByText("统计表交付（2）")).toBeInTheDocument();
+  expect(document.querySelector('img[src*="chart-9.png"]')).toBeInTheDocument();
+  expect(document.querySelector('a[href*="chart-8.png"]')).toBeNull();
+});
+
+it("来源未知的旧多表归档单列，不进入任何表的报告轮次", async () => {
+  const snapshot = snapshotOf("s1", "d2", "second.csv", { ...REPORT_WITH_ID, dataset_id: "d2" });
+  snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d1", name: "first.csv", active: false });
+  setup([{ session_id: "s1", dataset_id: "d2", name: "second.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => ({
+      ...snapshot, profile_seq: 8, previous_reports: [{ ...REPORT, report_id: "legacy" }],
+    }),
+  });
+  render(<App />);
+  const tab = await screen.findByText("first.csv");
+  expect(screen.queryByLabelText("报告轮次")).toBeNull();
+  expect(screen.getByText("来源未知的旧结果表（1）")).toBeInTheDocument();
+  expect(screen.getByText("统计表交付（1）")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
+  fireEvent.click(tab);
+  expect(screen.queryByRole("link", { name: "导出报告" })).toBeNull();
+  expect(screen.getByRole("link", { name: "CSV" }).getAttribute("href")).toContain("report_id=legacy");
 });

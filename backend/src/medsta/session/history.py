@@ -111,9 +111,9 @@ class ReportHistory:
         self.latest[sid] = latest
 
     def drop(self, sid: str, *, clear_files: bool = False) -> None:
-        if clear_files:
-            for path in self._directory(sid).glob("*.json"):
-                path.unlink(missing_ok=True)
         self.latest.pop(sid, None)
         self.by_id.pop(sid, None)
         self._plans.pop(sid, None)
+        if clear_files:
+            for path in self._directory(sid).glob("*.json"):
+                path.unlink(missing_ok=True)

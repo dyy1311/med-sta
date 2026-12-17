@@ -359,18 +359,23 @@ class SessionService:
                 "分析正在执行，请等待结束后再清空产出",
                 hint="执行完成或中断后再清空，以免删掉正在写入的图表",
             )
+        # 单事件循环中，从确定下一序号到 broadcast 提交事件之间没有挂起点。
+        # 先保存不含产出的快照。保存失败时仍可下载旧结果并重试清空。
+        seq = self._event_log.latest_seq(session_id) + 1
+        snapshot = self._build_snapshot(session_id, session)
+        snapshot.update(report=None, report_plan=None, archived_report_ids=[], outputs_cleared_seq=seq)
+        if not self._store.save(session_id, snapshot):
+            raise AppError(ErrorCode.EXECUTION_FAILED, "无法保存会话快照，产出未清空，请检查磁盘后重试")
         self._cancel_interpretation(session_id)
-        self._history.drop(session_id, clear_files=True)
-        self._wipe_output_artifacts(session)
-        frame = await self.broadcast(session_id, {"type": "workspace_outputs_cleared"})
-        seq = frame.get("seq")
-        if isinstance(seq, int):
-            self._outputs_cleared_seq[session_id] = seq
-        self._persist(session_id)
-        return {
-            "session_id": session_id,
-            "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),
-        }
+        self._outputs_cleared_seq[session_id] = seq
+        try:
+            self._history.drop(session_id, clear_files=True)
+            self._wipe_output_artifacts(session)
+        except OSError as exc:
+            raise AppError(ErrorCode.EXECUTION_FAILED, "报告已移除，部分文件未能删除，请检查磁盘后重试") from exc
+        finally:
+            await self.broadcast(session_id, {"type": "workspace_outputs_cleared"})
+        return {"session_id": session_id, "outputs_cleared_seq": seq}
 
     async def delete_session(self, session_id: str) -> bool:
         """删除会话：取消后台任务/工作流，移除内存状态与磁盘痕迹（批次12）。"""
@@ -511,6 +516,7 @@ class SessionService:
             cleared_seq = snapshot.get("outputs_cleared_seq")
             if isinstance(cleared_seq, int):
                 self._outputs_cleared_seq[session_id] = cleared_seq
+                self._event_log.restore_floor(session_id, cleared_seq)
             restored += 1
         return restored
 

@@ -253,3 +253,42 @@ def test_updated_report_is_archived_once_with_final_chart(client, session_id, da
         state = reopened.get(f"/sessions/{sid}/workspace").json()
         assert state["previous_reports"] == [update["report"]]
         assert _image(reopened, f"/export/{sid}/0?format=png&report_id={first['report_id']}") == expected
+
+
+def test_report_after_clear_survives_missing_event_log(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid)
+    workspace = f"/sessions/{sid}/workspace"
+    cleared = client.delete(f"{workspace}/outputs").json()["outputs_cleared_seq"]
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        previous, latest = _run(ws), _run(ws, "age")
+    (data_root / sid / "events.jsonl").write_text("")
+    with TestClient(create_app(data_root)) as reopened:
+        state = reopened.get(workspace).json()
+        assert state["previous_reports"] == [previous] and state["report"] == latest
+        assert state["profile_seq"] >= cleared
+        next_clear = reopened.delete(f"{workspace}/outputs").json()
+        assert next_clear["outputs_cleared_seq"] > cleared
+
+
+def test_clear_rejects_snapshot_failure_before_removing_outputs(client, session_id, monkeypatch):
+    sid = session_id
+    upload_csv(client, sid)
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        previous, latest = _run(ws), _run(ws, "age")
+    service = client.app.state.service
+    before = service.event_log.latest_seq(sid)
+    workspace = f"/sessions/{sid}/workspace"
+    with monkeypatch.context() as patch:
+        patch.setattr(service._store, "save", lambda *_: False)
+        assert client.delete(f"{workspace}/outputs").status_code == 500
+    assert service.event_log.latest_seq(sid) == before
+    state = client.get(workspace).json()
+    assert state["previous_reports"] == [previous] and state["report"] == latest
+    for report in [previous, latest]:
+        rid = report["report_id"]
+        assert client.get(f"/report/{sid}?report_id={rid}").is_success
+        assert (service._store.path_for(sid).parent / report["dataset_id"] / "artifacts"
+                / report["steps"][0]["artifact"]).is_file()
+    assert client.delete(f"{workspace}/outputs").is_success
+    assert client.get(workspace).json()["report"] is None

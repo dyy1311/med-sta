@@ -54,6 +54,10 @@ class EventLog:
             self._counters.setdefault(session_id, maximum)
         return self._counters[session_id]
 
+    def restore_floor(self, session_id: str, seq: int) -> None:
+        """日志缺失或截断时，不能重用已确认清空前的事件编号。"""
+        self._counters[session_id] = max(self.latest_seq(session_id), seq)
+
     def commit(self, session_id: str, message: dict) -> dict:
         """分配 seq、落盘并返回完整帧；落盘失败静默降级（投递优先）。"""
         seq = self.latest_seq(session_id) + 1
