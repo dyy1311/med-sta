@@ -323,3 +323,23 @@ it("快照先到再回放两轮报告时，导出链接指向最后一轮", asyn
     "href", "/report/s1?style=academic&format=docx&report_id=r1"
   );
 });
+
+it("补绘只替换对应报告的审阅卡，先前图表保持可访问", async () => {
+  setup([{ session_id: "s1", dataset_id: "d1", name: "cohort.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => snapshotOf("s1", "d1", "cohort.csv", null),
+  });
+  render(<App />);
+  await screen.findByText("已连接");
+  const review = (id: string, file: string, updated = false) => ({
+    type: "review_request" as const, updated,
+    report: { ...REPORT, dataset_id: "d1", report_id: id, steps: [{ ...REPORT.steps[0], artifact: file }] },
+  });
+  act(() => {
+    const ws = FakeWebSocket.latest();
+    ws.emit(review("old", "first.png"));
+    ws.emit(review("new", "second.png"));
+    ws.emit(review("new", "revised.png", true));
+  });
+  expect(screen.getAllByRole("link", { name: "查看图表" }).map((link) => link.getAttribute("href")))
+    .toEqual(["/data/s1/d1/artifacts/first.png", "/data/s1/d1/artifacts/revised.png"]);
+});

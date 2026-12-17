@@ -1256,7 +1256,7 @@ class SessionService:
             logger.debug("flow review ready %s", session_id[:8])
             await send({"type": "review_request", "report": report})
             await self._register_imputed_datasets(session_id, report, send)
-            self._start_interpretation(session_id, report, session, send)
+            self._start_interpretation(session_id, report, send)
             suggestions = []
             for index, plan_step in enumerate(plan.steps):
                 step_report = report["steps"][index]
@@ -1385,7 +1385,7 @@ class SessionService:
     # ---- 结果解释与答疑 ----
 
     def _start_interpretation(
-        self, session_id: str, report: dict, session: Any, send: SendFn
+        self, session_id: str, report: dict, send: SendFn
     ) -> None:
         """后台生成解读：不阻塞 review_request，失败静默。"""
         if not self._interpret_config.enabled or self._interpret_agent is None:
@@ -1429,7 +1429,7 @@ class SessionService:
             logger.debug("interpret skipped %s", session_id[:8])
             return
         current = self._reports.get(session_id)
-        if current is None or _step_signature(current) != signature:
+        if current is not report or _step_signature(current) != signature:
             logger.debug("interpret stale dropped %s", session_id[:8])
             return
         try:
@@ -1446,14 +1446,23 @@ class SessionService:
     async def _answer(self, session_id: str, question: str, send: SendFn) -> None:
         """交付态答疑：只解释已交付结果，不产新方案、不改状态。"""
         session = manager.get(session_id)
-        plan = self._plans.get(session_id)
         report = self._reports.get(session_id)
-        if session is None or session.data is None or report is None or not isinstance(plan, AnalysisPlan):
+        data, plan = self.report_source(session_id, report or {})
+        if session is None or report is None or data is None or plan is None:
             await send(
                 AppError(
                     ErrorCode.NO_ACTIVE_RUN,
                     "没有可答疑的交付结果",
                     hint="先完成一次分析并交付，再针对结果提问",
+                ).to_event()
+            )
+            return
+        if data is not session.data:
+            await send(
+                AppError(
+                    ErrorCode.NO_ACTIVE_RUN,
+                    "请切回已交付报告的原工作表再提问",
+                    hint="如需分析当前表，请先选择调整分析方案",
                 ).to_event()
             )
             return
@@ -1471,7 +1480,7 @@ class SessionService:
         await send({"type": "progress", "stage": "answering", "message": "正在结合交付结果回答…"})
         self._busy.add(session_id)
         self._tasks[session_id] = asyncio.create_task(
-            self._answer_task(session_id, question, plan, report, session.data.profile, send)
+            self._answer_task(session_id, question, plan, report, data.profile, send)
         )
 
     async def _answer_task(

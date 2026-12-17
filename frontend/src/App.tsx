@@ -602,13 +602,16 @@ export default function App() {
         // 终结事件按 ownerSid 落状态与消息：切走再切回不得卡在 executing/thinking（审查修复）
         setPhaseFor(ownerSid, "idle");
         if (event.updated) {
-          // 回放会先落下失败时的审阅卡。补图成功后这些卡都要换成当前报告，
-          // 否则上面几张仍写着「图表渲染失败」。
+          // 只更新对应轮次的审阅卡，旧版无编号事件只更新最后一张。
           setMessagesBySession((prev) => {
             const list = prev[ownerSid] ?? [];
             let changed = false;
-            const next = list.map((item) => {
+            const lastReview = list.map((item) => item.kind).lastIndexOf("review");
+            const next = list.map((item, index) => {
               if (item.kind !== "review") return item;
+              if (event.report.report_id
+                ? item.report.report_id !== event.report.report_id
+                : index !== lastReview) return item;
               changed = true;
               return {
                 ...item,
