@@ -1,6 +1,6 @@
 # MedSta
 
-[中文](README.md) · [Document map](docs/guide/README.en.md)
+[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.md)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
@@ -94,7 +94,7 @@ For development you can also set these on the command line, without a file: `CI_
 
 ## Where data is stored
 
-Uploads, session snapshots, event logs, and charts are written under `backend/data/`. That directory is gitignored. Sessions are saved, so a restart can restore them. Secrets stay in `.env`, which is also gitignored.
+Uploads, session snapshots, event logs, and charts are written under `backend/data/`. That directory is gitignored. A restart restores sessions from their snapshots and data files. Missing files or an invalid analysis plan cause the affected session to be skipped. Its files remain on disk. Secrets stay in `.env`, which is also gitignored.
 
 The launcher binds to `0.0.0.0`, so other machines on the same network can connect. Check the firewall when you use it only on your own computer. Set `MEDSTA_AUTH_TOKEN` or `MEDSTA_USERS` before you put it on a LAN or the public internet.
 
@@ -112,22 +112,22 @@ python -m pip install -e "./backend[dev]"
 
 ```bash
 # Backend (stub model by default)
-cd backend && pytest
+(cd backend && python -m pytest)
 
 # Frontend components and interaction
-cd frontend && npm test
+(cd frontend && npm test)
 
 # Browser flow (starts a stub backend and Vite)
-cd frontend && npm run test:e2e
+(cd frontend && npx playwright install chromium)
+(cd frontend && npm run test:e2e)
 
 # The same checks as GitHub Actions
 bash scripts/ci.sh
-
-# Remove sessions left by tests or manual use
-python scripts/clean_sessions.py
 ```
 
-Pushes to `main` and pull requests run the backend, frontend, and browser checks. Branch protection is turned on separately under Settings → Branches. After that, a merge waits for the checks.
+Before removing sessions, check `python scripts/clean_sessions.py --help` and back up your data. This script can delete real sessions and their data files. The workspace action for clearing outputs keeps registered datasets.
+
+Pushes to `main` or `release/**` and pull requests run the backend, frontend, and browser checks. Branch protection is turned on separately under Settings → Branches. After that, a merge waits for the checks.
 
 A new feature starts as a spec, then tests and code for the behavior you can observe. The flow is in the [spec note](docs/guide/spec.en.md). The Chinese copy is [spec.md](docs/guide/spec.md).
 

@@ -1,6 +1,6 @@
 # MedSta
 
-[English](README.en.md) · [文档地图](docs/guide/README.md)
+[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
@@ -94,7 +94,7 @@ Vite 只读 `frontend/` 目录下的 `.env`，不读项目根目录那一份。�
 
 ## 数据放在哪里
 
-上传的文件、会话快照、事件记录和图表写在 `backend/data/`。该目录已在 `.gitignore` 中，不会进入版本库。会话会落盘，服务重启后可以恢复。密钥只放在 `.env`，这个文件同样被忽略。
+上传的文件、会话快照、事件记录和图表写在 `backend/data/`。该目录已在 `.gitignore` 中，不会进入版本库。重启时根据快照和数据文件恢复会话。若数据文件缺失或方案格式错误，程序会跳过该会话，保留原文件。密钥只放在 `.env`，这个文件同样被忽略。
 
 启动器把服务绑在 `0.0.0.0`，同一网络中的其他机器也能访问。只在自己的电脑上使用时，请确认防火墙。放到局域网或公网之前，先设置 `MEDSTA_AUTH_TOKEN` 或 `MEDSTA_USERS`。
 
@@ -112,22 +112,22 @@ python -m pip install -e "./backend[dev]"
 
 ```bash
 # 后端（默认模拟模型）
-cd backend && pytest
+(cd backend && python -m pytest)
 
 # 前端组件与交互
-cd frontend && npm test
+(cd frontend && npm test)
 
 # 浏览器全流程（自动拉起桩后端与 Vite）
-cd frontend && npm run test:e2e
+(cd frontend && npx playwright install chromium)
+(cd frontend && npm run test:e2e)
 
 # 与 GitHub Actions 相同的本地检查
 bash scripts/ci.sh
-
-# 清掉测试或手工操作留下的会话
-python scripts/clean_sessions.py
 ```
 
-推送到 `main` 或打开拉取请求时，GitHub Actions 会运行后端、前端和浏览器三组检查。分支保护需要在仓库 Settings → Branches 里单独打开。打开之后，持续集成通过才能合并。
+需要清理会话时，先用 `python scripts/clean_sessions.py --help` 查看范围。该脚本可能删除真实会话及其数据文件，请先备份。工作区的「清空产出」会保留已登记的数据表。
+
+推送到 `main`、`release/**` 或打开拉取请求时，GitHub Actions 会运行后端、前端和浏览器三组检查。分支保护需要在仓库 Settings → Branches 里单独打开。打开之后，持续集成通过才能合并。
 
 新功能先写 spec，再按可观察行为写测试和实现。流转规则见 [spec 说明](docs/guide/spec.md)。
 

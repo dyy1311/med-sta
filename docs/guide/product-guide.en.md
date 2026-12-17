@@ -91,6 +91,12 @@ Upload → confirm column types → describe the intent → review the plan (inc
 > One file is at most 50MB, and the row count is at most `MEDSTA_MAX_ROWS` (default 200000).
 > If the session already has data, the next upload asks whether to add a dataset tab or start a new session.
 
+Excel column headers are read as text. If two parsed names become identical, rename them in a copy and upload it again. The active table stays unchanged after a rejected upload.
+
+Both the workspace and confirmation card offer continuous, ordinal, categorical, index, date, boolean and text types. Changing a type updates the summary and leaves the source intact. In a numeric summary, values that cannot be converted count as missing. Switching back restores the original missing count. A dash indicates no numeric observations. A mean of zero appears as 0.00.
+
+Clearing outputs removes charts, result tables and reports. Download results first. Imported tables and registered derived datasets remain available after a restart.
+
 | Mode | Who leads | What comes out |
 |---|---|---|
 | Discussion | The model chooses meaning; the host checks it | An `AnalysisPlan`: steps, parameters, reasons, estimand |

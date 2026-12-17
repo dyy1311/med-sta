@@ -1,10 +1,11 @@
 """公开发布文档与代码的一致性约束。
 
-架构图、工具登记和统计底稿不进入公开发布。这里只守护会随仓库发布的说明：
+检查版本、发布说明与相对链接的一致性。
 产品说明覆盖全部工具名，README 不写会过期的计数，相对链接指向真实文件。
 """
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 
@@ -16,6 +17,9 @@ README_EN = REPO_ROOT / "README.en.md"
 GUIDE = REPO_ROOT / "docs" / "guide" / "product-guide.md"
 GUIDE_EN = REPO_ROOT / "docs" / "guide" / "product-guide.en.md"
 PUBLISHED = (
+    REPO_ROOT / "CHANGELOG.md",
+    *(REPO_ROOT / "docs/reviews").glob("*.md"),
+    *(REPO_ROOT / "docs/superpowers").rglob("*.md"),
     README,
     README_EN,
     GUIDE,
@@ -84,3 +88,17 @@ def test_no_deprecated_phrasing(phrase: str) -> None:
     """已过期的表述不得出现在公开发布文档里。"""
     for path in (README, README_EN, GUIDE, GUIDE_EN):
         assert phrase not in _read(path), f"{path.name} 仍含过期表述「{phrase}」"
+
+
+def test_release_versions_match(app) -> None:
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10 下由 pytest 安装
+        import tomli as tomllib
+
+    version = tomllib.loads(_read(REPO_ROOT / "backend/pyproject.toml"))["project"]["version"]
+    package = json.loads(_read(REPO_ROOT / "frontend/package.json"))
+    lock = json.loads(_read(REPO_ROOT / "frontend/package-lock.json"))
+    assert app.openapi()["info"]["version"] == version
+    assert package["version"] == lock["version"] == lock["packages"][""]["version"] == version
+    assert re.search(rf"^## {re.escape(version)}(?:\s|$)", _read(REPO_ROOT / "CHANGELOG.md"), re.MULTILINE)
