@@ -375,3 +375,49 @@ it("清空后屏蔽旧卡图表链接，复用文件名的新报告仍可打开"
   act(() => { ws.emit({ type: "review_request", report: { ...report, report_id: "r2" }, seq: 4 }); });
   expect(screen.getAllByRole("link", { name: "查看图表" })).toHaveLength(1);
 });
+
+it("历史按来源表恢复，迟到的清空和回放不覆盖快照", async () => {
+  const snapshot = snapshotOf("s1", "d1", "first.csv", { ...REPORT_WITH_ID, dataset_id: "d1" });
+  snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d2", name: "second.csv", active: false });
+  const old = { ...REPORT, dataset_id: "d1", report_id: "old" };
+  setup([{ session_id: "s1", dataset_id: "d1", name: "first.csv", status: "delivered" }], {
+    "/sessions/s1/workspace": () => ({
+      ...snapshot, profile_seq: 8, previous_reports: [old, { ...old, dataset_id: "d2", report_id: "other" }],
+    }),
+  });
+  render(<App />);
+  await screen.findByText("统计表交付（2）");
+  act(() => {
+    const ws = FakeWebSocket.latest();
+    ws.emit({ type: "workspace_outputs_cleared", seq: 3 });
+    ws.emit({ type: "review_request", report: old, seq: 4 });
+  });
+  expect(screen.getByLabelText("报告轮次")).toHaveValue("r1");
+  fireEvent.click(screen.getByText("second.csv"));
+  expect(await screen.findByText("统计表交付（1）")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=other");
+});
+
+it.each([true, false])("保留快照读取期间的新报告，期间清空=%s", async (clear) => {
+  let resolveSnapshot!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { resolveSnapshot = resolve; });
+  const session = { session_id: "s1", dataset_id: "d1", name: "mixed.csv", status: "delivered" };
+  mockFetch([
+    { path: "/sessions", method: "GET", respond: () => jsonResponse({ sessions: [session] }) },
+    { path: "/sessions/s1/workspace", method: "GET", respond: () => pending },
+    { path: "/capabilities", method: "GET", respond: () => jsonResponse({ tools: [], charts: [], planned: [] }) },
+    { path: "/templates", method: "GET", respond: () => jsonResponse({ templates: [] }) },
+  ]);
+  render(<App />);
+  await screen.findByText("已连接");
+  act(() => {
+    const ws = FakeWebSocket.latest();
+    if (clear) ws.emit({ type: "workspace_outputs_cleared", seq: 6 });
+    ws.emit({ type: "review_request", seq: 7, report: { ...REPORT, dataset_id: "d1", report_id: "live" } });
+  });
+  await act(async () => resolveSnapshot(jsonResponse({
+    ...snapshotOf("s1", "d1", "mixed.csv", REPORT_WITH_ID), previous_reports: [], profile_seq: 5,
+  })));
+  expect(screen.getByText(clear ? "统计表交付（1）" : "统计表交付（2）")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=live");
+});

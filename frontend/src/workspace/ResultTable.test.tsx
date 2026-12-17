@@ -49,7 +49,7 @@ describe("ResultTable 结果 JSON 转表格", () => {
 
 it("嵌套对象和矩阵同时过滤元数据并保留零值", () => {
   expect(resultToSections({
-    stats: { mean: 0, artifact: "old.png", method_note: "note" },
+    stats: { mean: 0, plot_rev: 2, artifact: "old.png", method_note: "note" },
     pairs: [{ name: "A", chart_error: "detail" }, { name: "B", p: 0 }],
     metadata: [{ strategy: "internal" }],
   })).toEqual([

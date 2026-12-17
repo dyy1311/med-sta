@@ -144,6 +144,9 @@ export interface ReportStep {
 }
 
 export interface ExecutionReport {
+  /** 工作区内的恢复标记，供快照与回放合并使用。 */
+  eventSeq?: number;
+  archived?: boolean;
   dataset_id?: string;
   report_id?: string;
   steps: ReportStep[];
@@ -162,6 +165,7 @@ export interface WorkspaceTab {
   name: string;
   profile: TableProfile;
   profileSeq?: number;
+  reportSeq?: number;
   reports: ExecutionReport[];
   imputed?: boolean;
   /** 归属会话：多个会话的数据集共用一个平面数组，展示时必须按会话过滤 */
@@ -182,6 +186,7 @@ export interface WorkspaceSnapshot {
     type_confirmed: boolean;
     active: boolean;
   }[];
+  previous_reports?: ExecutionReport[];
   report: ExecutionReport | null;
   report_id: string | null;
   /** 清空产出事件的 seq：回放时该序号及更早的报告不再挂回工作区 */

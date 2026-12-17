@@ -1,5 +1,5 @@
 /** 已知非数据键：不在表格中呈现（另有专属 UI） */
-const META_KEYS = new Set(["method_note", "strategy", "artifact", "chart_error"]);
+const META_KEYS = new Set(["method_note", "strategy", "artifact", "chart_error", "plot_rev"]);
 
 type Scalar = string | number | boolean | null;
 

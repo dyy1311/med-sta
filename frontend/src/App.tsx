@@ -1,9 +1,10 @@
+import { clearReports, restoreReports, upsertReport } from "./workspace/reportHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, Boxes, CloudUpload, MessagesSquare, Wrench } from "lucide-react";
 import { COLUMN_TYPE_LABELS } from "./types";
 import type {
-  ChartConfigRequest, ChatMessage, ExecutionReport, Phase, PlotStyle, PlotSuggestStep,
+  ChartConfigRequest, ChatMessage, Phase, PlotStyle, PlotSuggestStep,
   StepDelivery, TableProfile, TypeReviewRequest, WorkspaceSnapshot, WsEvent, WorkspaceTab,
 } from "./types";
 import { activateWorkspace, cleanupDuplicateSessions, clearWorkspaceOutputs, connectSession, createSession, deleteSession, fetchWorkspace, updateColumnTypes, uploadData } from "./api/client";
@@ -29,22 +30,6 @@ function applyProfile(
     if (seq < tab.profileSeq || (seq === tab.profileSeq && source === "event")) return tab;
   }
   return { ...tab, profile, profileSeq: seq ?? tab.profileSeq };
-}
-
-function upsertReport(reports: ExecutionReport[], report: ExecutionReport, replaceLast: boolean) {
-  // 按 report_id 去重：刷新回放会重放历史 review_request 帧，快照里的同一份报告也会到，
-  // 不去重就会在右栏堆出重复的统计表/图表
-  if (report.report_id) {
-    const index = reports.findIndex((item) => item.report_id === report.report_id);
-    if (index >= 0) {
-      // 回放按时间顺序到达。快照已放入的末轮报告再次出现时也应排在末尾。
-      return [...reports.filter((_, i) => i !== index), report];
-    }
-  }
-  const next = [...reports];
-  if (replaceLast && next.length > 0) next[next.length - 1] = report;
-  else next.push(report);
-  return next;
 }
 
 /** 用户动作回放文案：必须与发送时的本地气泡逐字一致，重连才能对上同一条。 */
@@ -554,11 +539,7 @@ export default function App() {
             clearedSeq
           );
         }
-        setWorkspaces((prev) =>
-          prev.map((workspace) =>
-            workspace.sessionId === ownerSid ? { ...workspace, reports: [] } : workspace
-          )
-        );
+        setWorkspaces((prev) => clearReports(prev, ownerSid, clearedSeq));
         emit({
           role: "system",
           kind: "notice",
@@ -576,13 +557,15 @@ export default function App() {
           chatSessionsRef.current.find((c) => c.sessionId === ownerSid)?.datasetId ?? "";
         setWorkspaces((prev) => {
           if (skipWorkspace) return prev;
+          const incoming = { ...event.report, eventSeq: replaySeq };
           const target =
             prev.find((w) => w.sessionId === ownerSid && w.datasetId === boundDatasetId) ??
             (event.report.dataset_id ? undefined : prev.find((w) => w.sessionId === ownerSid));
           if (target) {
+            if (replaySeq != null && replaySeq <= (target.reportSeq ?? -1)) return prev;
             return prev.map((w) =>
               w === target
-                ? { ...w, reports: upsertReport(w.reports, event.report, !!event.updated) }
+                ? { ...w, reports: upsertReport(w.reports, incoming, !!event.updated) }
                 : w
             );
           }
@@ -595,7 +578,7 @@ export default function App() {
               datasetId: boundDatasetId || `${PENDING_DATASET_PREFIX}${ownerSid}`,
               name: "分析结果",
               profile: EMPTY_PROFILE,
-              reports: [event.report],
+              reports: [incoming],
             },
           ];
         });
@@ -804,23 +787,9 @@ export default function App() {
         }
       }
 
-      const targetId = snapshot.report?.dataset_id ?? snapshot.active_dataset_id ?? snapshot.datasets[0]?.dataset_id ?? null;
-      const target = next.find((w) => w.sessionId === sid && w.datasetId === targetId);
-      const clearedAt = outputsClearedSeqRef.current[sid] ?? 0;
-      if (clearedAt > 0 && !snapshot.report) {
-        for (const workspace of next) {
-          if (workspace.sessionId === sid) workspace.reports = [];
-        }
-      }
-      if (target) {
-        let reports = clearedAt > 0 && !snapshot.report ? [] : target.reports;
-        for (const report of pendingReports) {
-          if (clearedAt > 0 && !snapshot.report) break;
-          reports = upsertReport(reports, report, false);
-        }
-        if (snapshot.report) reports = upsertReport(reports, snapshot.report, false);
-        target.reports = reports;
-      } else if (pendingReports.length > 0) {
+      const tabs = next.filter(w => w.sessionId === sid);
+      restoreReports(tabs, snapshot, pendingReports, outputsClearedSeqRef.current[sid] ?? 0);
+      if (!tabs.length && pendingReports.length > 0) {
         // 快照里没有任何数据集（异常/被清理）：报告不能随占位一起消失
         next.push({
           sessionId: sid,
@@ -1283,11 +1252,7 @@ export default function App() {
           result.outputs_cleared_seq
         );
       }
-      setWorkspaces((prev) =>
-        prev.map((workspace) =>
-          workspace.sessionId === sid ? { ...workspace, reports: [] } : workspace
-        )
-      );
+      setWorkspaces((prev) => clearReports(prev, sid, result.outputs_cleared_seq));
       setBindingBanner("已清空工作台既往产出，导入表格仍保留");
       setTimeout(() => setBindingBanner(null), 4000);
     } catch (error) {

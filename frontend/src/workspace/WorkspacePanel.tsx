@@ -116,6 +116,7 @@ export default function WorkspacePanel({
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const splitRootRef = useRef<HTMLDivElement>(null);
+  const [exportChoice, setExportChoice] = useState<{ latest: string; id: string }>();
   const [reportStyle, setReportStyle] = useState("academic");
   const [reportFormat, setReportFormat] = useState("docx");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -172,6 +173,9 @@ export default function WorkspacePanel({
   );
   // 实时图表倒序：所有轮次都展示，最新交付的在最上面
   const latestReport = reports[reports.length - 1];
+  const exportReport = exportChoice && exportChoice.latest === latestReport?.report_id
+    ? reports.find(r => r.report_id === exportChoice.id) ?? latestReport : latestReport;
+  const newestSeq = Math.max(0, ...workspaces.map(tab => tab.reports.at(-1)?.eventSeq ?? 0));
   const charts = reports
     // 旧版多表会话无法可靠定位图表，保留已存统计表，避免拼出其他表的同名图。
     .filter((report) => report.dataset_id ? report.dataset_id === active?.datasetId : workspaces.length === 1)
@@ -185,7 +189,7 @@ export default function WorkspacePanel({
         chartType: chartTypeOf(step),
         plotStyle: step.plot_style,
         plotRev: typeof step.result?.plot_rev === "number" ? step.result.plot_rev : undefined,
-        restylable: report === latestReport,
+        restylable: report === latestReport && !report.archived && (report.eventSeq ?? 0) >= newestSeq,
       }))
     )
     .filter(
@@ -425,6 +429,20 @@ export default function WorkspacePanel({
             <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
             {reports.length > 0 && (
               <>
+                {reports.length > 1 && latestReport.report_id && (
+                  <select
+                    aria-label="报告轮次"
+                    value={exportReport.report_id}
+                    onChange={(event) => setExportChoice({ latest: latestReport.report_id!, id: event.target.value })}
+                    className="max-w-32 cursor-pointer rounded-lg border border-ink/15 bg-white px-1.5 py-0.5 text-[11px]"
+                  >
+                    {reports.map((item, i) => item.report_id && (
+                      <option key={item.report_id} value={item.report_id}>
+                        第 {i + 1} 轮 · {item.steps[0]?.title ?? "报告"}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <select
                   aria-label="报告风格"
                   value={reportStyle}
@@ -445,7 +463,7 @@ export default function WorkspacePanel({
                   <option value="md">Markdown</option>
                 </select>
                 <a
-                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}${reportQuery(latestReport)}`)}
+                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}${reportQuery(exportReport)}`)}
                   className="cursor-pointer rounded-lg border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/5"
                 >
                   导出报告

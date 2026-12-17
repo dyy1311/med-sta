@@ -297,6 +297,9 @@ describe("图表按轮次倒序展示", () => {
     );
 
     expect(screen.getByText(/图表交付（2）/)).toBeInTheDocument();
+    expect(screen.getByLabelText("报告轮次")).toHaveValue("r2");
+    fireEvent.change(screen.getByLabelText("报告轮次"), { target: { value: "r1" } });
+    expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
     const images = [...container.querySelectorAll("img")];
     expect(images.map((node) => node.getAttribute("src"))).toEqual([
       "/data/s1/d1/artifacts/new_hist.png",
