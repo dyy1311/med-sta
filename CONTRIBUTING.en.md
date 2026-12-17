@@ -1,6 +1,6 @@
 # Contributing to MedSta
 
-[中文](CONTRIBUTING.md) · [Architecture diagram](docs/reviews/v0.1.0-architecture.md) · [Report flow](docs/reviews/v0.1.2-follow-up.md) · [Code guide](docs/guide/develop.en.md)
+[中文](CONTRIBUTING.md) · [Architecture diagram](docs/reviews/v0.1.0-architecture.md) · [Report flow](docs/reviews/v0.1.2-follow-up.md) · [Code guide](docs/guide/develop.en.md) · [Report history](docs/reviews/v0.2.0-follow-up.md)
 
 ## Run the checks locally
 

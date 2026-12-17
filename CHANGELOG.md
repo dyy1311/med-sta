@@ -1,5 +1,17 @@
 # 变更记录 / Changelog
 
+## 0.2.0 · 未发布 / Unreleased
+
+- 每个应用独立管理会话。嵌入调用请将全局 `medsta.session.manager.manager` 改为 `app.state.service.manager`。多个实例应使用不同的数据根目录。
+- 新一轮结果生成时归档上一轮报告和执行方案。重启后可按原工作表选择「报告轮次」并导出。工作区按事件序号处理历史回放和清空操作。
+- 手动装配、模板复用和跨轮次下载已纳入浏览器回归。结果表隐藏补绘版本字段。
+
+**升级提示**　继续读取版本 1 快照。升级前未保存的轮次无法补回。备份时请保留完整数据目录，含各会话的 `reports/`。清空产出会删除历史归档。详见[本轮复核与架构图](docs/reviews/v0.2.0-follow-up.md)。
+
+**English**　Applications now own their session managers. Replace the module singleton with `app.state.service.manager` and give each instance a distinct data root. Previous reports and plans survive restarts. Choose a run on the source table to export it. Replayed events respect the workspace snapshot. Browser tests cover manual chains, saved templates and downloads across runs. Result tables omit chart revision metadata.
+
+**Upgrade**　Version 1 snapshots still load. Runs never saved before this upgrade cannot be recovered. Back up the entire data directory, including each session’s `reports/` folder. Clearing outputs deletes archived reports.
+
 ## 0.1.2 · 未发布 / Unreleased
 
 - 报告和审阅卡按原工作表归档。切表、重新执行同名图或重启后，导出仍使用对应的方案和工作表。导出单图时在临时目录重放此前的清洗和插补步骤。

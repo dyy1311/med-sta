@@ -1,6 +1,6 @@
 # 参与 MedSta 开发
 
-[English](CONTRIBUTING.en.md) · [架构图](docs/reviews/v0.1.0-architecture.md) · [导出流程](docs/reviews/v0.1.2-follow-up.md) · [代码导读](docs/guide/develop.md)
+[English](CONTRIBUTING.en.md) · [架构图](docs/reviews/v0.1.0-architecture.md) · [导出流程](docs/reviews/v0.1.2-follow-up.md) · [代码导读](docs/guide/develop.md) · [会话与历史](docs/reviews/v0.2.0-follow-up.md)
 
 ## 复现本地检查
 

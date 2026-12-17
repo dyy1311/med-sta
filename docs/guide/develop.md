@@ -48,3 +48,11 @@ cd backend && MEDSTA_REAL_LLM=1 python -m pytest tests/test_real_llm_smoke.py -q
 (cd frontend && npx playwright install chromium)
 MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
 ```
+
+## 嵌入应用和恢复报告
+
+从 0.2.0 开始，用 `create_app(data_root=...)` 创建独立应用，通过 `app.state.service.manager` 访问该实例的会话。直接构造 `SessionService` 时用 `service.manager`。请移除对全局 `medsta.session.manager.manager` 的导入。外部 HTTP 客户端沿用现有接口。
+
+每个实例使用独立目录。会话位于根目录下的会话编号子目录，工作链模板位于根目录下的 `templates/`。默认根 `data/sessions` 继续使用同级 `data/records` 保存工作流记录。根目录名称非 `sessions` 时，同级记录目录改为 `<根目录名>.records`，旧记录不会自动迁移。请避免不同实例的根目录和记录目录重叠。当前没有多进程共享写入协调。
+
+`GET /sessions/{session_id}/workspace` 的 `previous_reports` 按时间从早到晚排列，末轮仍在 `report`。客户端收到完整历史后，只合并晚于 `profile_seq` 的工作区事件。缺少历史字段的旧服务端仍依赖回放。见[架构与测试矩阵](../reviews/v0.2.0-follow-up.md)。
