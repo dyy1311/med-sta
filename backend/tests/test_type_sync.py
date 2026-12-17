@@ -8,7 +8,6 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
 from tests.helpers import upload_csv
 
 
@@ -118,7 +117,6 @@ def test_unknown_column_rejected_without_broadcast(tmp_path) -> None:
 
 def test_cleanup_detaches_sender_list() -> None:
     """B5: detach 后注册表清空（断连不残留引用）。"""
-    manager.clear()
     client = TestClient(create_app())
     service = client.app.state.service
 

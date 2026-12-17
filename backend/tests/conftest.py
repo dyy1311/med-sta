@@ -1,4 +1,4 @@
-"""共享测试夹具：数据根隔离、会话清场、标准样本与假模型契约。
+"""共享测试夹具：数据根隔离、实例隔离、标准样本与假模型契约。
 
 原则：只隔离系统边界（文件系统、模型网络调用），不替换内部协作者。
 """
@@ -11,15 +11,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
-
-
-@pytest.fixture(autouse=True)
-def _clean_session_registry():
-    """SessionManager 是模块级单例：每个用例前后清空，避免跨用例串味。"""
-    manager.clear()
-    yield
-    manager.clear()
 
 
 @pytest.fixture(autouse=True)

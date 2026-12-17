@@ -110,9 +110,7 @@ async def match_chain_recipe(session_id: str, body: dict, request: Request) -> d
     """
     from starlette.concurrency import run_in_threadpool
 
-    from medsta.session.manager import manager
-
-    if manager.get(session_id) is None:
+    if request.app.state.service.manager.get(session_id) is None:
         raise HTTPException(status_code=404, detail="会话不存在")
     recipe_id = str(body.get("recipe_id") or "").strip()
     if not recipe_id:

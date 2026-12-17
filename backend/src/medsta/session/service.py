@@ -24,7 +24,7 @@ from medsta.data.parser import load_table
 from medsta.data.profiler import VALID_COLUMN_TYPES, apply_column_type, profile_dataframe
 from medsta.errors import AppError, ErrorCode, ToolValidationError
 from medsta.pipeline.workflow import AnalysisWorkflow
-from medsta.session.manager import InvalidStateTransition, SessionData, SessionStatus, manager
+from medsta.session.manager import InvalidStateTransition, SessionData, SessionManager, SessionStatus
 from medsta.session.persistence import SNAPSHOT_VERSION, SessionStore
 from medsta.stats.registry import HARD_ISSUE_CODES, ToolIssue, get_tool, validate_plan
 
@@ -95,14 +95,16 @@ class SessionService:
         interpret_config: InterpretConfig | None = None,
         store: SessionStore | None = None,
     ) -> None:
+        self.manager = SessionManager()
         self._agent = agent
         if record_store is None:
             # TriggerFlow 执行需要快照存储；默认落到本地 records 目录
             from agently.core.storage import LocalRecordStore
 
-            record_store = LocalRecordStore(
-                root=str(pathlib.Path(data_root).parent / "records")
-            )
+            root = pathlib.Path(data_root)
+            # 默认布局沿用 data/records。并列的自定义数据根各有独立执行记录。
+            name = "records" if root.name == "sessions" else f"{root.name}.records"
+            record_store = LocalRecordStore(root=str(root.parent / name))
         self._record_store = record_store
         self._data_root = pathlib.Path(data_root)
         self._store = store if store is not None else SessionStore(data_root)
@@ -197,7 +199,7 @@ class SessionService:
             self._interpret_config = config
 
     def create_session(self, owner: str = "local") -> str:
-        return manager.create_session(owner=owner).session_id
+        return self.manager.create_session(owner=owner).session_id
 
     def attach_dataframe(self, session_id: str, *, df: pd.DataFrame, dataset_path: str,
                          name: str = "") -> str:
@@ -205,7 +207,7 @@ class SessionService:
 
         profile = profile_dataframe(df)
         dataset_id = uuid.uuid4().hex[:8]
-        manager.attach_data(
+        self.manager.attach_data(
             session_id,
             df=df,
             dataset_path=dataset_path,
@@ -260,7 +262,7 @@ class SessionService:
         """关键节点落盘会话快照；失败降级内存模式（不阻塞主流程）。"""
         if self._store is None:
             return
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             return
         self._store.save(session_id, self._build_snapshot(session_id, session))
@@ -275,7 +277,7 @@ class SessionService:
         刷新后的右栏不能只靠 WS 事件流重建（事件流会轮转、data_profile 可能已被裁掉），
         否则「左栏有执行变动、右栏空白」。前端进入会话时先取此快照，再用回放做增量。
         """
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             raise KeyError(session_id)
         # 先记录序号，读取期间的新事件仍可作为增量处理。
@@ -346,7 +348,7 @@ class SessionService:
 
     async def clear_workspace_outputs(self, session_id: str) -> dict:
         """清空本会话工作区的统计表、图表与执行报告，保留导入及派生表格。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             raise KeyError(session_id)
         running = self._tasks.get(session_id)
@@ -377,7 +379,7 @@ class SessionService:
 
     async def delete_session(self, session_id: str) -> bool:
         """删除会话：取消后台任务/工作流，移除内存状态与磁盘痕迹（批次12）。"""
-        if manager.get(session_id) is None:
+        if self.manager.get(session_id) is None:
             return False
         self._cancel_background_task(session_id)
         self._cancel_interpretation(session_id)
@@ -402,7 +404,7 @@ class SessionService:
         self._tasks.pop(session_id, None)
         self._interpret_tasks.pop(session_id, None)
         self._contexts.drop_session(session_id)
-        manager.delete(session_id)
+        self.manager.delete(session_id)
         if self._store is not None:
             self._store.delete(session_id)
         return True
@@ -411,7 +413,7 @@ class SessionService:
         """批量清理重复会话（批次13）：按绑定数据集名分组，保留每组最新（快照 mtime），
         其余删除；未绑定与执行中的会话跳过。仅作用于该 owner 的会话。"""
         groups: dict[str, list] = {}
-        for session in manager.list_by_owner(owner):
+        for session in self.manager.list_by_owner(owner):
             if session.data is None:
                 continue  # 未绑定数据：不参与分组，避免误删空会话
             groups.setdefault(session.data.name, []).append(session)
@@ -446,20 +448,20 @@ class SessionService:
         restored = 0
         for snapshot in self._store.load_all():
             session_id = str(snapshot["session_id"])
-            if manager.get(session_id) is not None:
+            if self.manager.get(session_id) is not None:
                 continue
             try:
                 status_value = str(snapshot.get("status", "discussing"))
                 if status_value == SessionStatus.EXECUTING.value:
                     status_value = SessionStatus.DISCUSSING.value
-                session = manager.create_session(
+                session = self.manager.create_session(
                     session_id=session_id, owner=str(snapshot.get("owner", "local"))
                 )
                 session.status = SessionStatus(status_value)  # 恢复不走转移表
                 for entry in snapshot.get("datasets") or []:
                     df = load_table(str(entry["path"]))
                     profile = profile_dataframe(df)
-                    dataset_id = manager.attach_data(
+                    dataset_id = self.manager.attach_data(
                         session_id,
                         df=df,
                         dataset_path=str(entry["path"]),
@@ -503,7 +505,7 @@ class SessionService:
                         report["dataset_id"] = next(iter(session.datasets))
             except Exception as exc:
                 # 仅撤销本轮的内存登记，保留磁盘原件，允许修复后再恢复。
-                manager.delete(session_id)
+                self.manager.delete(session_id)
                 logger.warning("跳过无法恢复的会话 %s (%s)", session_id[:8], type(exc).__name__)
                 continue
 
@@ -529,7 +531,7 @@ class SessionService:
         self, session_id: str, report: dict
     ) -> tuple[SessionData | None, AnalysisPlan | None]:
         """只按执行时的绑定定位，切换工作表、讨论新方案都不改变既有报告。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         data = session.datasets.get(report.get("dataset_id", "")) if session else None
         plan = self._report_plans.get(session_id, {}).get(report.get("report_id", ""))
         return data, plan
@@ -563,7 +565,7 @@ class SessionService:
         self, session_id: str, dataset_id: str, column: str, new_type: str
     ) -> dict:
         '''用户修正列类型（视为敲定），返回更新后的画像。'''
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         data = session.datasets.get(dataset_id) if session else None
         if data is None:
             raise KeyError(f"工作区不存在: {dataset_id}")
@@ -575,7 +577,7 @@ class SessionService:
         return data.profile.model_dump()
 
     def get_status(self, session_id: str) -> str:
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None
         return session.status.value
 
@@ -593,7 +595,7 @@ class SessionService:
     # ---- 消息编排 ----
 
     async def handle(self, session_id: str, event: dict, send: SendFn) -> None:
-        if manager.get(session_id) is None:
+        if self.manager.get(session_id) is None:
             # 断线重连/历史页面可能指向已失效会话：返回可读错误而非断言崩溃
             await send(
                 AppError(
@@ -676,7 +678,7 @@ class SessionService:
         if _looks_like_chitchat(raw_content):
             await _reject_chat(send, "输入过短或为问候语。")
             return
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None
         if session.data is None:
             await send(
@@ -741,7 +743,7 @@ class SessionService:
         self._tasks[session_id] = task
 
     async def _generate_plan(self, session_id: str, content: str, send: SendFn) -> None:
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None and session.data is not None
         revision_note = self._revision_notes.get(session_id)
 
@@ -786,7 +788,7 @@ class SessionService:
             session.plan = plan
             self._remember_plan(session_id, session, plan, content)
             self._requests[session_id] = content
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             self._persist(session_id)
             await send(
                 {
@@ -830,7 +832,7 @@ class SessionService:
             self._release_task_slot(session_id)
 
     async def _on_confirm(self, session_id: str, event: dict, send: SendFn) -> None:
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None
         if not isinstance(session.plan, AnalysisPlan):
             await send(
@@ -846,7 +848,7 @@ class SessionService:
         ]
         if chart_steps:
             # 出图前确认：图表类型 + 画板布局 + 显著性配置
-            manager.transition(session_id, SessionStatus.PLAN_CONFIRMED)
+            self.manager.transition(session_id, SessionStatus.PLAN_CONFIRMED)
             config_steps = []
             for index, step in chart_steps:
                 spec = get_tool(step.method)
@@ -875,7 +877,7 @@ class SessionService:
         await self._execute_plan(session_id, send)
 
     async def _on_chart_choice(self, session_id: str, event: dict, send: SendFn) -> None:
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         plan = session.plan if session is not None else None
         if not isinstance(plan, AnalysisPlan):
             await send(
@@ -949,7 +951,7 @@ class SessionService:
 
     async def _on_suggest_column_types(self, session_id: str, event: dict, send: SendFn) -> None:
         """模型辅助列类型确认：宿主组装证据白名单 → 模型语义建议 → 用户采纳敲定。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None or session.data is None:
             await send(
                 AppError(ErrorCode.DATA_REQUIRED, "尚未上传数据", hint="先上传 CSV/Excel").to_event()
@@ -1016,7 +1018,7 @@ class SessionService:
         图表在装配时已选定，直接执行（跳过出图确认暂停）；
         交付态装配新链视为回到讨论态（delivered → discussing → executing）。
         """
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None or session.data is None:
             await send(
                 AppError(ErrorCode.DATA_REQUIRED, "尚未上传数据", hint="先上传 CSV/Excel").to_event()
@@ -1114,7 +1116,7 @@ class SessionService:
         self._busy.add(session_id)
         try:
             if session.status == SessionStatus.DELIVERED:
-                manager.transition(session_id, SessionStatus.DISCUSSING)
+                self.manager.transition(session_id, SessionStatus.DISCUSSING)
             session.plan = plan
             self._remember_plan(session_id, session, plan, "手动装配工作链")
             await self._execute_plan(session_id, send)
@@ -1190,12 +1192,12 @@ class SessionService:
 
     async def _execute_plan(self, session_id: str, send: SendFn) -> None:
         logger.debug("flow _execute_plan enter %s", session_id[:8])
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None and session.data is not None, "执行前置条件缺失"
         plan = session.plan
         if not isinstance(plan, AnalysisPlan):
             return
-        manager.transition(session_id, SessionStatus.EXECUTING)
+        self.manager.transition(session_id, SessionStatus.EXECUTING)
         try:
             workflow = self._workflow_factory()
             self._workflows[session_id] = workflow
@@ -1217,7 +1219,7 @@ class SessionService:
             )
         except ToolValidationError as exc:
             await self._teardown_workflow(session_id, reason="plan validation failed")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 {
                     "type": "error",
@@ -1229,11 +1231,11 @@ class SessionService:
             )
         except AppError as exc:
             await self._teardown_workflow(session_id, reason="execution app error")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(exc.to_event())
         except Exception as exc:
             await self._teardown_workflow(session_id, reason="execution failed")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 AppError(
                     ErrorCode.EXECUTION_FAILED,
@@ -1255,7 +1257,7 @@ class SessionService:
             payload = await workflow.wait_for_review(execution)
             if self._executions.get(session_id) is not execution:
                 return
-            session = manager.get(session_id)
+            session = self.manager.get(session_id)
             data = session.datasets.get(dataset_id) if session and dataset_id else None
             if data is None:
                 return
@@ -1300,7 +1302,7 @@ class SessionService:
             # 异常路径统一 teardown：清 workflow/execution 句柄，
             # 不留可被 review:accept 交付掉的残留执行
             await self._teardown_workflow(session_id, reason="plan validation failed")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 {
                     "type": "error",
@@ -1312,7 +1314,7 @@ class SessionService:
             )
         except AppError as exc:
             await self._teardown_workflow(session_id, reason="execution app error")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(exc.to_event())
         except TimeoutError as exc:
             if self._executions.get(session_id) is not execution:
@@ -1320,7 +1322,7 @@ class SessionService:
             # 审阅等待超时：必须取消工作流并清理残留执行，
             # 否则残留 interrupt 之后仍可被 review:accept 交付掉
             await self._teardown_workflow(session_id, reason="review timeout")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 AppError(
                     ErrorCode.EXECUTION_FAILED,
@@ -1330,7 +1332,7 @@ class SessionService:
             )
         except Exception as exc:
             await self._teardown_workflow(session_id, reason="execution failed")
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 AppError(
                     ErrorCode.EXECUTION_FAILED,
@@ -1350,7 +1352,7 @@ class SessionService:
         impute 产插补数据集（028），清洗工具产清洗数据集（045）；
         均经真实 CSV 路径与会话数据根注册。
         """
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             return
         source_id = report.get("dataset_id")
@@ -1371,7 +1373,7 @@ class SessionService:
                 # 用真实 CSV 路径与会话数据根注册（P1）：此前用数据集名当
                 # dataset_path，落快照后重启恢复时 load_table 失败会拖垮整个会话
                 dataset_id = uuid.uuid4().hex[:8]
-                manager.attach_data(
+                self.manager.attach_data(
                     session_id,
                     df=frame,
                     dataset_path=str(path),
@@ -1455,7 +1457,7 @@ class SessionService:
 
     async def _answer(self, session_id: str, question: str, send: SendFn) -> None:
         """交付态答疑：只解释已交付结果，不产新方案、不改状态。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         report = self._reports.get(session_id)
         data, plan = self.report_source(session_id, report or {})
         if session is None or report is None or data is None or plan is None:
@@ -1558,7 +1560,7 @@ class SessionService:
     async def _on_review(self, session_id: str, event: dict, send: SendFn) -> None:
         workflow = self._workflows.get(session_id)
         execution = self._executions.get(session_id)
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if (
             (workflow is None or execution is None)
             and event.get("decision") == "revise"
@@ -1567,7 +1569,7 @@ class SessionService:
         ):
             # 交付后「调整分析方案」：回到讨论态，后续 chat 重新生成方案
             self._cancel_interpretation(session_id)
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
                 {"type": "back_to_discussion", "message": "已回到方案讨论，请说明要调整的方向"}
             )
@@ -1609,7 +1611,7 @@ class SessionService:
                 )
                 return
             report = self._reports.get(session_id) or execution.result.get_state("report")
-            manager.transition(session_id, SessionStatus.DELIVERED)
+            self.manager.transition(session_id, SessionStatus.DELIVERED)
             # 落盘先于送达：客户端看到 delivered 时交付态已持久化，
             # 也避免 accept 后立即断连把 persist 连同 await 链一起取消
             self._executions.pop(session_id, None)
@@ -1626,7 +1628,7 @@ class SessionService:
             self._executions.pop(session_id, None)
             self._workflows.pop(session_id, None)
             self._cancel_background_task(session_id)
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
             if note:
                 # 有修正意见就直接接续讨论：模型据此重出方案，用户不必再手动发一条
                 # （此前只回「已记录修正意见」，用户重复点提交会撞 NO_ACTIVE_RUN）
@@ -1661,7 +1663,7 @@ class SessionService:
     async def _on_workspace(self, session_id: str, event: dict, send: SendFn) -> None:
         """切换激活工作区，并推送该数据集画像。"""
         dataset_id = str(event.get("dataset_id", ""))
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None or dataset_id not in session.datasets:
             await send(
                 AppError(
@@ -1671,7 +1673,7 @@ class SessionService:
                 ).to_event()
             )
             return
-        data = manager.activate(session_id, dataset_id)
+        data = self.manager.activate(session_id, dataset_id)
         self._persist(session_id)
         await send(
             {
@@ -1685,7 +1687,7 @@ class SessionService:
 
     async def _on_type_confirm(self, session_id: str, event: dict, send: SendFn) -> None:
         # 用户敲定列类型：保存 -> type_confirmed -> 自动继续 pending chat。
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         data = session.data if session else None
         if data is None:
             await send(AppError(ErrorCode.DATA_REQUIRED, "尚未上传数据").to_event())
@@ -1810,7 +1812,7 @@ class SessionService:
         )
         from medsta.stats.registry import validate_step
 
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             raise KeyError(session_id)
         if session.data is None:
@@ -1875,7 +1877,7 @@ class SessionService:
 
     def _retry_preconditions(self, session_id: str) -> tuple[Any, dict, AnalysisPlan] | None:
         """读取重试所需上下文（数据 / 报告 / 方案），缺失时返回 None。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         report = self._reports.get(session_id)
         if session is None or report is None:
             return None
@@ -1918,7 +1920,7 @@ class SessionService:
         from medsta.pipeline.executor import execute_node
         from medsta.session.context import NODE_DONE, NODE_FAILED
 
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         assert session is not None and session.data is not None
         total = len(plan.steps)
         indexes = rerun_indexes(plan, start)
@@ -2103,7 +2105,7 @@ class SessionService:
 
     async def _on_option(self, session_id: str, event: dict, send: SendFn) -> None:
         """选项式交互：confirm 执行；custom/supplement/revise/explain 回到讨论。"""
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         plan = session.plan if session is not None else None
         options = (
             {option.id: option for option in plan.options}
@@ -2153,9 +2155,9 @@ class SessionService:
                 except Exception:
                     pass
         self._cancel_background_task(session_id)
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is not None and session.status != SessionStatus.DELIVERED:
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
         await send(
             {
                 "type": "interrupted",
@@ -2165,7 +2167,7 @@ class SessionService:
         )
 
     async def _on_resume(self, session_id: str, event: dict, send: SendFn) -> None:
-        session = manager.get(session_id)
+        session = self.manager.get(session_id)
         if session is None:
             await send(
                 AppError(ErrorCode.NO_ACTIVE_RUN, "会话不存在", hint="刷新页面重新开始").to_event()
@@ -2204,7 +2206,7 @@ class SessionService:
             await send({"type": "review_request", "report": report})
             return
         if session.status != SessionStatus.DELIVERED:
-            manager.transition(session_id, SessionStatus.DISCUSSING)
+            self.manager.transition(session_id, SessionStatus.DISCUSSING)
         # 不附带「已回到讨论态」文案：恢复会话的 last_seq=0 全量回放已包含
         # 历史提示帧，现场再发一条会与回放重复渲染成两条相同气泡（批次11）
         await send({"type": "resumed", "stage": "discussion"})

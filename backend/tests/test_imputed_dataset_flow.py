@@ -1,7 +1,6 @@
 """028 B14–B15：插补数据集注册与 dataset_added 事件。"""
 from __future__ import annotations
 
-from medsta.session.manager import manager
 from tests.helpers import collect_until, drive_to_review, fake_agent, upload_csv
 
 CSV_WITH_MISSING = (
@@ -29,13 +28,13 @@ def test_imputed_dataset_registered_without_switching(client, app, session_id: s
     app.state.service.set_agent(fake_agent(PLAN_IMPUTE))
     upload_csv(client, session_id, content=CSV_WITH_MISSING)
 
-    original = manager.get(session_id).active_dataset_id
-    assert len(manager.get(session_id).datasets) == 1
+    original = client.app.state.service.manager.get(session_id).active_dataset_id
+    assert len(client.app.state.service.manager.get(session_id).datasets) == 1
 
     with client.websocket_connect(f"/ws/{session_id}") as ws:
         drive_to_review(ws)
 
-    session = manager.get(session_id)
+    session = client.app.state.service.manager.get(session_id)
     assert len(session.datasets) == 2
     assert session.active_dataset_id == original
 
@@ -44,7 +43,7 @@ def test_dataset_added_event_payload(client, app, session_id: str) -> None:
     """B15: 推送 dataset_added，含 dataset_id/name/profile/imputed/source。"""
     app.state.service.set_agent(fake_agent(PLAN_IMPUTE))
     upload_csv(client, session_id, content=CSV_WITH_MISSING)
-    original = manager.get(session_id).active_dataset_id
+    original = client.app.state.service.manager.get(session_id).active_dataset_id
 
     with client.websocket_connect(f"/ws/{session_id}") as ws:
         _, review = drive_to_review(ws)
@@ -71,7 +70,7 @@ def test_plan_without_impute_emits_no_dataset(client, app, session_id: str) -> N
         frames, _ = drive_to_review(ws)
 
     assert all(frame.get("type") != "dataset_added" for frame in frames)
-    assert len(manager.get(session_id).datasets) == 1
+    assert len(client.app.state.service.manager.get(session_id).datasets) == 1
 
 
 def test_capabilities_lists_impute(client) -> None:
@@ -101,17 +100,16 @@ def test_imputed_dataset_survives_restart(client, app, session_id, data_root) ->
         drive_to_review(ws)
         ws.send_json({"type": "review", "decision": "accept"})
         collect_until(ws, {"delivered"})
-    assert len(manager.get(session_id).datasets) == 2
+    assert len(client.app.state.service.manager.get(session_id).datasets) == 2
 
-    # 模拟重启：清空内存会话，从快照恢复
-    manager.clear()
+    # 新建独立服务，从同一份快照恢复
     from medsta.session.service import SessionService
 
     service2 = SessionService(agent=None, record_store=None, data_root=data_root)
     restored = service2.restore_all()
 
     assert restored == 1
-    session = manager.get(session_id)
+    session = service2.manager.get(session_id)
     assert session is not None
     assert len(session.datasets) == 2
     # 插补数据集指向真实 CSV 文件（可重新加载、可再分析）

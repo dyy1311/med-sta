@@ -40,7 +40,7 @@ def service(tmp_path):
                               "sex": ["F", "M"] * 3}), dataset_path="mem.csv"
     )
     service.set_column_type(sid, list(
-        __import__("medsta.session.manager", fromlist=["manager"]).manager.get(sid).datasets.keys()
+        service.manager.get(sid).datasets.keys()
     )[0], "value", "continuous")
     return service, sid
 

@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
 from tests.helpers import (
     PLAN_TABLE_ONLY,
     collect_until,
@@ -109,9 +108,9 @@ def test_corrupt_snapshot_skipped(tmp_path) -> None:
     (root / "broken-sid").mkdir(parents=True)
     (root / "broken-sid" / "snapshot.json").write_text("{not json", encoding="utf-8")
 
-    create_app(data_root=root)
+    restarted = TestClient(create_app(data_root=root))
 
-    assert manager.get("broken-sid") is None
+    assert restarted.app.state.service.manager.get("broken-sid") is None
 
 
 def test_executing_snapshot_downgrades_to_discussing(tmp_path) -> None:
@@ -121,12 +120,11 @@ def test_executing_snapshot_downgrades_to_discussing(tmp_path) -> None:
     snapshot_path = root / session_id / "snapshot.json"
     snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     snapshot["status"] = "executing"
-    manager.clear()
     snapshot_path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
 
-    TestClient(create_app(data_root=root))
+    restarted = TestClient(create_app(data_root=root))
 
-    assert manager.get(session_id).status.value == "discussing"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "discussing"
 
 
 def test_session_restored_after_restart(tmp_path) -> None:
@@ -139,10 +137,9 @@ def test_session_restored_after_restart(tmp_path) -> None:
         json={"column": "value", "type": "ordinal"},
     )
 
-    manager.clear()  # 模拟进程重启：内存态清空，恢复必须来自快照
     restarted = TestClient(create_app(data_root=root))
 
-    session = manager.get(session_id)
+    session = restarted.app.state.service.manager.get(session_id)
     assert session is not None
     assert session.status.value == "discussing"
     assert session.active_dataset_id == dataset_id
@@ -173,7 +170,6 @@ def test_plan_restored_and_executable(tmp_path) -> None:
     assert snapshot["plan"] is not None
     assert snapshot["plan"]["steps"][0]["method"] == "describe"
 
-    manager.clear()  # 模拟进程重启
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "confirm_plan"})
@@ -197,9 +193,8 @@ def test_report_and_delivery_restored(tmp_path) -> None:
     snapshot = _wait_snapshot(root, session_id, lambda s: s["status"] == "delivered")
     assert snapshot["status"] == "delivered"
 
-    manager.clear()  # 模拟进程重启
     restarted = TestClient(create_app(data_root=root))
-    assert manager.get(session_id).status.value == "delivered"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "delivered"
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
         _, resumed = collect_until(ws, {"resumed"})
@@ -224,9 +219,8 @@ def test_workspace_activation_persists(tmp_path) -> None:
     )
     assert snapshot["active_dataset_id"] == second
 
-    manager.clear()
-    TestClient(create_app(data_root=root))
-    session = manager.get(session_id)
+    restarted = TestClient(create_app(data_root=root))
+    session = restarted.app.state.service.manager.get(session_id)
     assert session is not None
     assert session.active_dataset_id == second
     assert session.datasets[second].name == "second.csv"
@@ -241,7 +235,6 @@ def test_restored_review_can_be_delivered(tmp_path) -> None:
     with client.websocket_connect(f"/ws/{session_id}") as ws:
         drive_to_review(ws)  # 产生报告并落盘，但未交付
 
-    manager.clear()  # 模拟进程重启：执行句柄消失，报告从快照恢复
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
@@ -250,7 +243,7 @@ def test_restored_review_can_be_delivered(tmp_path) -> None:
         _, delivered = collect_until(ws, {"delivered"})
         assert delivered["report"]["steps"][0]["method"] == "describe"
 
-    assert manager.get(session_id).status.value == "delivered"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "delivered"
     snapshot = _wait_snapshot(root, session_id, lambda s: s["status"] == "delivered")
     assert snapshot["status"] == "delivered"
 
@@ -305,12 +298,11 @@ def test_restore_skips_incomplete_session(tmp_path, failure) -> None:
     payload = json.dumps(snapshot)
     path.write_text(payload, encoding="utf-8")
 
-    manager.clear()
     restarted = TestClient(create_app(data_root=root))
     assert [s["session_id"] for s in restarted.get("/sessions").json()["sessions"]] == [good_id]
     assert restarted.get(f"/sessions/{bad_id}/workspace").status_code == 404
     service = restarted.app.state.service
-    manager.clear()
+    service.manager.clear()
     assert service.restore_all() == len(restarted.get("/sessions").json()["sessions"]) == 1
     assert bad_id not in service.plans and bad_id not in service.reports and bad_id not in service.report_history
     assert path.read_text(encoding="utf-8") == payload
@@ -331,7 +323,6 @@ def test_restore_excel_types_with_stale_metadata(tmp_path) -> None:
     snapshot["active_dataset_id"] = "removed"
     snapshot["datasets"][0]["column_types"].update({"2025": "old_kind", "removed": "text"})
     (root / sid / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
-    manager.clear()
     restarted = TestClient(create_app(data_root=root))
     workspace = restarted.get(f"/sessions/{sid}/workspace").json()
     assert workspace["active_dataset_id"] == did

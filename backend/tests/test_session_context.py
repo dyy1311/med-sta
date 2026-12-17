@@ -112,7 +112,6 @@ def test_service_context_written_and_released(tmp_path) -> None:
     from fastapi.testclient import TestClient
 
     from medsta.app import create_app
-    from medsta.session.manager import manager
     from tests.helpers import collect_until, fake_agent, upload_csv
 
     payload = {
@@ -130,7 +129,6 @@ def test_service_context_written_and_released(tmp_path) -> None:
         "options": [{"id": "go", "label": "按此执行", "action": "confirm"}],
     }
 
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     service = client.app.state.service
     service.set_agent(fake_agent(payload))

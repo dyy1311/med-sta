@@ -5,8 +5,6 @@ import io
 
 import pandas as pd
 
-from medsta.session.manager import manager
-
 CSV = b"age,city\n25,Beijing\n31,Shanghai\n42,Beijing\n"
 
 _DIRTY_CSV = (
@@ -100,7 +98,7 @@ def test_two_uploads_create_independent_workspaces(client, session_id: str) -> N
     ).json()
 
     assert first["dataset_id"] != second["dataset_id"]
-    session = manager.get(session_id)
+    session = client.app.state.service.manager.get(session_id)
     assert session is not None
     assert set(session.datasets) == {first["dataset_id"], second["dataset_id"]}
     assert session.active_dataset_id == first["dataset_id"]

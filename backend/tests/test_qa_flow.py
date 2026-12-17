@@ -7,7 +7,7 @@ import pytest
 from medsta.agents.discussion import AnalysisPlan, PlanStep
 from medsta.agents.interpretation import EXPLORATORY_CAVEAT, InterpretationAgent
 from medsta.config import InterpretConfig
-from medsta.session.manager import SessionStatus, manager
+from medsta.session.manager import SessionStatus
 from tests.conftest import RecordingFakeRequest
 from tests.helpers import PLAN_TABLE_ONLY, collect_until, drive_to_review, fake_agent, upload_csv
 
@@ -78,7 +78,7 @@ def test_delivered_chat_answers_without_plan(client, app, session_id: str) -> No
 
     assert reply["type"] == "answer"
     assert "p 值" in reply["answer"]
-    assert manager.get(session_id).status == SessionStatus.DELIVERED
+    assert app.state.service.manager.get(session_id).status == SessionStatus.DELIVERED
 
 
 def test_delivered_revise_returns_to_discussion(client, app, session_id: str) -> None:
@@ -95,7 +95,7 @@ def test_delivered_revise_returns_to_discussion(client, app, session_id: str) ->
         _, back = collect_until(ws, {"back_to_discussion", "error"})
 
     assert back["type"] == "back_to_discussion"
-    assert manager.get(session_id).status == SessionStatus.DISCUSSING
+    assert app.state.service.manager.get(session_id).status == SessionStatus.DISCUSSING
 
 
 @pytest.mark.asyncio
@@ -104,7 +104,7 @@ async def test_stale_interpretation_dropped(app, data_root, sample_df: pd.DataFr
     service.set_interpret_agent(make_interpret_agent(), InterpretConfig(max_sentences=1))
     session_id = service.create_session()
     service.attach_dataframe(session_id, df=sample_df, dataset_path="stale.csv")
-    session = manager.get(session_id)
+    session = app.state.service.manager.get(session_id)
     assert session is not None
 
     service._plans[session_id] = AnalysisPlan(

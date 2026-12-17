@@ -8,7 +8,7 @@ from agently.core.storage import LocalRecordStore
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
 from medsta.pipeline.executor import PipelineExecutor
 from medsta.pipeline.workflow import AnalysisWorkflow
-from medsta.session.manager import InvalidStateTransition, SessionStatus, manager
+from medsta.session.manager import InvalidStateTransition, SessionManager, SessionStatus
 from medsta.session.service import SessionService
 
 
@@ -67,9 +67,7 @@ def service_env(tmp_path):
     session_id = service.create_session()
     df = pd.DataFrame({"age": [25.0, 31.0, 42.0, 38.0], "sex": ["F", "M", "F", "M"]})
     service.attach_dataframe(session_id, df=df, dataset_path="mem.csv")
-    from medsta.session.manager import manager
-
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     return service, session_id, store
 
 
@@ -231,7 +229,7 @@ async def test_review_timeout_cleans_up_stale_execution(service_env) -> None:
     service, session_id, _ = service_env
     workflow = TimeoutWorkflow()
     service._workflow_factory = lambda: workflow
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)
@@ -253,7 +251,7 @@ async def test_review_timeout_cleans_up_stale_execution(service_env) -> None:
 async def test_confirm_plan_rejected_after_delivery(service_env) -> None:
     """P1: 交付态重复 confirm_plan 被状态守卫拒绝，不再用残留旧方案重执行。"""
     service, session_id, _ = service_env
-    session = manager.get(session_id)
+    session = service.manager.get(session_id)
     session.plan = _table_plan()
     session.status = SessionStatus.DELIVERED
     sent, send = _collector()
@@ -268,6 +266,7 @@ async def test_confirm_plan_rejected_after_delivery(service_env) -> None:
 
 def test_transition_rejects_invalid_jump() -> None:
     """P1: 状态机转移表守卫：非法跳跃抛 InvalidStateTransition，合法链路不受影响。"""
+    manager = SessionManager()
     session = manager.create_session()
     sid = session.session_id
 
@@ -370,7 +369,7 @@ async def test_resume_during_execution_keeps_state(service_env) -> None:
     service._workflow_factory = lambda: AnalysisWorkflow(
         executor=SlowExecutor(), record_store=store
     )
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     confirm_task = asyncio.create_task(
@@ -425,7 +424,7 @@ async def test_execute_plan_exception_tears_down_workflow(service_env) -> None:
     service, session_id, _ = service_env
     workflow = ExplodingWorkflow()
     service._workflow_factory = lambda: workflow
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)
@@ -473,7 +472,7 @@ async def test_interrupt_during_compute_is_immediate(service_env) -> None:
     service._workflow_factory = lambda: AnalysisWorkflow(
         executor=SlowExecutor(), record_store=store
     )
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)

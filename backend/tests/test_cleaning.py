@@ -11,7 +11,6 @@ import pandas as pd
 import pytest
 
 from medsta.agents.discussion import AnalysisPlan, PlanStep
-from medsta.session.manager import manager
 from medsta.stats.cleaning import (
     bin_column,
     dedupe,
@@ -333,7 +332,7 @@ def test_cleaned_dataset_registered_flow(client, app, session_id) -> None:
     }
     app.state.service.set_agent(fake_agent(plan_payload))
     upload_csv(client, session_id, content=CSV_DUP)
-    original = manager.get(session_id).active_dataset_id
+    original = client.app.state.service.manager.get(session_id).active_dataset_id
 
     with client.websocket_connect(f"/ws/{session_id}") as ws:
         drive_to_review(ws)
@@ -341,6 +340,6 @@ def test_cleaned_dataset_registered_flow(client, app, session_id) -> None:
 
     assert added["imputed"] is False
     assert added["dataset_id"] != original
-    assert manager.get(session_id).active_dataset_id == original
-    session = manager.get(session_id)
+    assert client.app.state.service.manager.get(session_id).active_dataset_id == original
+    session = client.app.state.service.manager.get(session_id)
     assert len(session.datasets) == 2

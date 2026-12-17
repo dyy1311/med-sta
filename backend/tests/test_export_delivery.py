@@ -8,7 +8,6 @@ from urllib.parse import unquote
 
 import pandas as pd
 
-from medsta.session.manager import manager
 from tests.helpers import (
     PLAN_NO_TABLE,
     PLAN_TABLE_ONLY,
@@ -104,7 +103,7 @@ def test_accept_delivers_and_marks_session(client, app, session_id: str) -> None
         _, delivered = collect_until(ws, {"delivered"})
 
     assert delivered["report"]["steps"][0]["artifact"] == "step_0_describe_histogram.png"
-    assert manager.get(session_id).status.value == "delivered"
+    assert client.app.state.service.manager.get(session_id).status.value == "delivered"
     assert client.get(f"/export/{session_id}/0?format=csv").status_code == 200
 
 
@@ -289,10 +288,8 @@ def test_revise_triggers_replan_with_note(tmp_path) -> None:
     from fastapi.testclient import TestClient
 
     from medsta.app import create_app
-    from medsta.session.manager import manager
     from tests.helpers import PLAN_TABLE_ONLY, collect_until, drive_to_review, fake_agent, upload_csv
 
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     client.app.state.service.set_agent(fake_agent(PLAN_TABLE_ONLY))
     session_id = client.post("/sessions").json()["session_id"]

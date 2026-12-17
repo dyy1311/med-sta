@@ -10,7 +10,6 @@ from starlette.concurrency import run_in_threadpool
 from medsta.data.parser import load_table
 from medsta.data.profiler import VALID_COLUMN_TYPES, apply_column_type, profile_dataframe
 from medsta.errors import AppError, ErrorCode
-from medsta.session.manager import manager
 
 router = APIRouter()
 
@@ -28,7 +27,7 @@ def _data_root(request: Request) -> pathlib.Path:
 @router.post("/sessions/{session_id}/data")
 def upload_data(session_id: str, file: UploadFile, request: Request) -> dict:
     # 同步 IO（分块写盘 + 解析 + 画像）：def 走线程池，不阻塞事件循环（P1）
-    if manager.get(session_id) is None:
+    if request.app.state.service.manager.get(session_id) is None:
         raise HTTPException(status_code=404, detail="会话不存在")
     suffix = pathlib.Path(file.filename or "").suffix.lower()
     if suffix not in (".csv", ".xlsx", ".xls"):
@@ -81,7 +80,7 @@ def upload_data(session_id: str, file: UploadFile, request: Request) -> dict:
             ),
         )
     profile = profile_dataframe(df)
-    manager.attach_data(
+    request.app.state.service.manager.attach_data(
         session_id,
         df=df,
         dataset_path=str(target),
@@ -111,7 +110,7 @@ async def patch_columns(session_id: str, dataset_id: str, body: dict, request: R
     变更同时广播 `type_confirmed`：会话区要能看到「谁把哪几列改成了什么」，
     否则工作台变了、会话区毫无记录（两端信息不同步）。
     """
-    session = manager.get(session_id)
+    session = request.app.state.service.manager.get(session_id)
     data = session.datasets.get(dataset_id) if session else None
     if data is None:
         raise HTTPException(status_code=404, detail="工作区不存在")
@@ -205,10 +204,10 @@ def get_workspace(session_id: str, request: Request) -> dict:
 
 @router.post("/sessions/{session_id}/workspace/{dataset_id}/activate")
 def activate_workspace(session_id: str, dataset_id: str, request: Request) -> dict:
-    session = manager.get(session_id)
+    session = request.app.state.service.manager.get(session_id)
     if session is None or dataset_id not in session.datasets:
         raise HTTPException(status_code=404, detail="工作区不存在")
-    data = manager.activate(session_id, dataset_id)
+    data = request.app.state.service.manager.activate(session_id, dataset_id)
     # 激活态也要落快照：否则重启后 active_dataset_id 回落，切换白做
     request.app.state.service.persist(session_id)
     return {

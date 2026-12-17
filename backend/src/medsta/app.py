@@ -17,7 +17,6 @@ from medsta.api.routes_report import router as report_router
 from medsta.api.routes_session import router as session_router
 from medsta.api.routes_templates import router as templates_router
 from medsta.api.ws import router as ws_router
-from medsta.session.manager import manager
 from medsta.session.service import SessionService
 
 # prod 模式前端构建产物（launcher --prod 构建后生效；dev 模式通常不存在）
@@ -43,15 +42,12 @@ def _is_public_shell(path: str) -> bool:
 
 def _build_service(data_root: pathlib.Path | None = None) -> SessionService:
     """按环境装配会话服务：模型未配置时服务可用但讨论功能返回配置提示。"""
-    from agently.core.storage import LocalRecordStore
-
     from medsta.agents.discussion import DiscussionAgent
     from medsta.agents.interpretation import InterpretationAgent
     from medsta.agents.type_advisor import ColumnTypeAdvisor
     from medsta.config import InterpretConfig, build_gateway
 
     root = data_root or pathlib.Path(os.environ.get("MEDSTA_DATA_ROOT", "data/sessions"))
-    record_store = LocalRecordStore(root=str(root.parent / "records"))
     interpret_config = InterpretConfig.from_env()
     try:
         gateway = build_gateway()
@@ -63,7 +59,6 @@ def _build_service(data_root: pathlib.Path | None = None) -> SessionService:
         interpret_agent = None
         advisor = None
     return SessionService(
-        record_store=record_store,
         data_root=root,
         agent=agent,
         interpret_agent=interpret_agent,
@@ -131,7 +126,7 @@ def create_app(data_root: str | pathlib.Path | None = None) -> FastAPI:
                 and parts[0] in ("sessions", "export", "report", "data")
                 and (parts[0], parts[1]) not in collection_actions
             ):
-                session = manager.get(parts[1])
+                session = app.state.service.manager.get(parts[1])
                 if session is None or session.owner != username:
                     return JSONResponse(status_code=404, content={"detail": "会话不存在"})
             return await call_next(request)

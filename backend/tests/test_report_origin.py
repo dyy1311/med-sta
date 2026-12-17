@@ -8,7 +8,6 @@ import zipfile
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
 from tests.helpers import collect_until, upload_csv
 
 
@@ -54,7 +53,6 @@ def test_export_origin_survives_switch_and_restart(client, session_id, data_root
         assert first["dataset_id"] == a and second["dataset_id"] == b
         assert client.post(f"{workspace}/{a}/activate").is_success
 
-    manager.clear()
     with TestClient(create_app(data_root=data_root)) as reopened:
         assert "second.csv" in reopened.get(f"/report/{sid}?format=md").text
         assert _image(reopened, f"/export/{sid}/0?format=png") == latest
@@ -79,7 +77,7 @@ def test_chart_export_uses_cleaned_input_without_workspace_writes(client, sessio
     upload_csv(client, sid, b"value\n1\n1\n1\n2\n4\n8\n")
     with client.websocket_connect(f"/ws/{sid}") as ws:
         report = _run(ws, clean=True)
-    directory = manager.get(sid).data.artifact_dir
+    directory = client.app.state.service.manager.get(sid).data.artifact_dir
     original = hashlib.sha256((directory / report["steps"][1]["artifact"]).read_bytes()).hexdigest()
     before = {p: p.stat().st_mtime_ns for p in directory.iterdir()}
     assert _image(client, f"/export/{sid}/1?format=png") == original
@@ -99,7 +97,6 @@ def test_legacy_snapshot_with_ambiguous_origin_preserves_table_only(client, sess
     snapshot["report"].pop("dataset_id")
     path.write_text(json.dumps(snapshot))
 
-    manager.clear()
     with TestClient(create_app(data_root=data_root)) as reopened:
         assert reopened.get(f"/export/{sid}/0?format=csv").is_success
         for url in (f"/report/{sid}", f"/export/{sid}/0?format=png"):
@@ -120,7 +117,6 @@ def test_old_single_table_snapshot_does_not_render_with_unexecuted_draft(client,
     snapshot["plan"]["steps"][0]["target_columns"] = ["age"]
     path.write_text(json.dumps(snapshot))
 
-    manager.clear()
     with TestClient(create_app(data_root=data_root)) as reopened:
         assert "value" in reopened.get(f"/export/{sid}/0?format=csv").text
         assert "cohort.csv" in reopened.get(f"/report/{sid}?format=md").text
@@ -148,9 +144,8 @@ def test_derived_report_preserves_first_cleaning_after_restart(client, session_i
         _run(ws)
         original = _image(client, f"/export/{sid}/0?format=png")
 
-    manager.clear()
     with TestClient(create_app(data_root=data_root)) as reopened:
-        assert manager.get(sid).data.df["value"].tolist() == [1, 2, 5]
+        assert reopened.app.state.service.manager.get(sid).data.df["value"].tolist() == [1, 2, 5]
         assert _image(reopened, f"/export/{sid}/0?format=png") == original
 
 

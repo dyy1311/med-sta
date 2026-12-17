@@ -70,6 +70,4 @@ def test_default_create_app_writes_into_tmp(tmp_path: pathlib.Path) -> None:
     # 真实数据根不得出现该会话（cwd=backend，默认根即 backend/data/sessions）
     assert not (pathlib.Path("data/sessions") / session_id).exists()
     # 会话注册在 manager 中，落盘后目录在 tmp 而不是真实根
-    from medsta.session.manager import manager
-
-    assert manager.get(session_id) is not None
+    assert client.app.state.service.manager.get(session_id) is not None

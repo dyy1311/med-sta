@@ -13,7 +13,6 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from medsta.errors import AppError, ErrorCode
-from medsta.session.manager import manager
 
 router = APIRouter()
 
@@ -30,7 +29,7 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
         username = getattr(websocket.app.state, "user_tokens", {}).get(
             websocket.query_params.get("token") or ""
         )
-        session_for_ws = manager.get(session_id)
+        session_for_ws = websocket.app.state.service.manager.get(session_id)
         if username is None or session_for_ws is None or session_for_ws.owner != username:
             await websocket.close(code=4403, reason="无权访问该会话")
             return

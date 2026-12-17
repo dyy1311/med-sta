@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
 from medsta.app import create_app
-from medsta.session.manager import manager
+from medsta.session.manager import SessionManager
 from medsta.session.service import SessionService
 from tests.helpers import collect_until, upload_csv
 
@@ -40,6 +40,7 @@ def service(tmp_path):
 
 def test_manager_multiple_datasets() -> None:
     """B1: 同一会话两次上传得到两个不同 dataset_id"""
+    manager = SessionManager()
     session = manager.create_session()
     df1 = pd.DataFrame({"age": [1.0, 2.0]})
     df2 = pd.DataFrame({"age": [3.0, 4.0, 5.0]})
@@ -100,7 +101,7 @@ def test_clear_outputs_preserves_datasets(client, session_id, data_root) -> None
         _, delivered = collect_until(ws, {"delivered"})
         assert delivered["type"] == "delivered"
 
-    session = manager.get(session_id)
+    session = client.app.state.service.manager.get(session_id)
     chart = session.data.artifact_dir / review["report"]["steps"][1]["artifact"]
     assert chart.is_file()
     paths = [Path(d.dataset_path) for d in session.datasets.values()]
@@ -112,7 +113,6 @@ def test_clear_outputs_preserves_datasets(client, session_id, data_root) -> None
     assert [p.read_bytes() for p in paths] == originals
     assert client.get(f"/export/{session_id}/1?report_id={review['report']['report_id']}").status_code == 404
 
-    manager.clear()
     restarted = TestClient(create_app(data_root=data_root))
     snapshot = restarted.get(workspace).json()
     assert snapshot["report"] is None and snapshot["outputs_cleared_seq"] == seq
@@ -129,7 +129,8 @@ def test_clear_busy_returns_conflict(client, session_id) -> None:
             {"method": "describe", "target_columns": ["value"], "chart_type": "histogram"},
         ]})
         _, review = collect_until(ws, {"review_request"})
-        chart = manager.get(session_id).data.artifact_dir / review["report"]["steps"][0]["artifact"]
+        directory = client.app.state.service.manager.get(session_id).data.artifact_dir
+        chart = directory / review["report"]["steps"][0]["artifact"]
         before = chart.read_bytes()
         assert client.delete(f"{workspace}/outputs").status_code == 409
         assert chart.read_bytes() == before

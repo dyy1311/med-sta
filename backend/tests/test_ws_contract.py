@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
-from medsta.session.manager import manager
 from tests.helpers import (
     PLAN_WITH_CHART,
     collect_until,
@@ -66,7 +65,7 @@ def test_full_event_chain_upload_to_delivery(client, app, session_id: str) -> No
         _, delivered = collect_until(ws, {"delivered"})
         assert delivered["report"]["steps"][0]["status"] == "success"
 
-    assert manager.get(session_id).status.value == "delivered"
+    assert client.app.state.service.manager.get(session_id).status.value == "delivered"
 
 
 def test_streaming_deltas_reach_client_before_plan(client, app, session_id: str) -> None:
@@ -195,7 +194,7 @@ def test_interrupt_and_resume_without_active_run(client, app, session_id: str) -
         ws.send_json({"type": "resume"})
         _, resumed = collect_until(ws, {"resumed"})
         assert resumed["stage"] == "discussion"
-        assert manager.get(session_id).status.value == "discussing"
+        assert client.app.state.service.manager.get(session_id).status.value == "discussing"
 
 
 def test_review_without_execution_returns_no_active_run(client, app, session_id: str) -> None:
@@ -218,7 +217,7 @@ def test_revise_returns_to_discussion_with_note(client, app, session_id: str) ->
         _, back = collect_until(ws, {"back_to_discussion"})
 
         assert "修正意见" in back["message"]
-        assert manager.get(session_id).status.value == "discussing"
+        assert client.app.state.service.manager.get(session_id).status.value == "discussing"
         # 契约升级（047 后续）：带意见的 revise 直接接续讨论，模型按修正重出方案，
         # 用户不必再手动发一条（此前只回「已记录修正意见」，重复点提交会撞 NO_ACTIVE_RUN）
         _, plan = collect_until(ws, {"plan", "error"})
