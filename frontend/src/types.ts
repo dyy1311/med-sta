@@ -160,6 +160,7 @@ export interface WorkspaceTab {
   datasetId: string;
   name: string;
   profile: TableProfile;
+  profileSeq?: number;
   reports: ExecutionReport[];
   imputed?: boolean;
   /** 归属会话：多个会话的数据集共用一个平面数组，展示时必须按会话过滤 */
@@ -168,6 +169,8 @@ export interface WorkspaceTab {
 
 /** GET /sessions/{sid}/workspace：刷新后右栏与会话区同源的快照 */
 export interface WorkspaceSnapshot {
+  /** 画像读取前已提交的最大事件序号，兼容旧服务端。 */
+  profile_seq?: number;
   session_id: string;
   status: string;
   active_dataset_id: string | null;

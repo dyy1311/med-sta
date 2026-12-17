@@ -273,6 +273,8 @@ class SessionService:
         session = manager.get(session_id)
         if session is None:
             raise KeyError(session_id)
+        # 先记录序号，读取期间的新事件仍可作为增量处理。
+        profile_seq = self._event_log.latest_seq(session_id)
         datasets = [
             {
                 "dataset_id": dataset_id,
@@ -292,6 +294,7 @@ class SessionService:
             "status": session.status.value,
             "active_dataset_id": session.active_dataset_id,
             "datasets": datasets,
+            "profile_seq": profile_seq,
             "report": report,
             "report_id": (report or {}).get("report_id"),
             "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),

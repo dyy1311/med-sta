@@ -189,7 +189,12 @@ export default function ChatPanel({
         })}
 
         {typeReview && (
-          <TypeReviewCard request={typeReview} submitting={phase === "thinking"} onConfirm={onTypeConfirm} />
+          <TypeReviewCard
+            key={`${sessionId}:${typeReview.dataset_id ?? datasetId}`}
+            request={typeReview}
+            submitting={phase === "thinking"}
+            onConfirm={onTypeConfirm}
+          />
         )}
 
         {plotSuggest && plotSuggest.length > 0 && (

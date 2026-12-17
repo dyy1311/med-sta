@@ -21,6 +21,16 @@ import UploadChoiceDialog from "./components/UploadChoiceDialog";
 import { useFileDrop } from "./hooks/useFileDrop";
 import { listSessions, login } from "./api/client";
 
+// 同序号优先采用重启后重算的画像。回放仍保留原始通知与聊天内容。
+function applyProfile(
+  tab: WorkspaceTab, profile: TableProfile, seq: number | undefined, source: "snapshot" | "event",
+): WorkspaceTab {
+  if (seq != null && tab.profileSeq != null) {
+    if (seq < tab.profileSeq || (seq === tab.profileSeq && source === "event")) return tab;
+  }
+  return { ...tab, profile, profileSeq: seq ?? tab.profileSeq };
+}
+
 function upsertReport(reports: ExecutionReport[], report: ExecutionReport, replaceLast: boolean) {
   // 按 report_id 去重：刷新回放会重放历史 review_request 帧，快照里的同一份报告也会到，
   // 不去重就会在右栏堆出重复的统计表/图表
@@ -382,6 +392,7 @@ export default function App() {
       }
       return;
     }
+    const profileSeq = (event as WsEvent & { seq?: number }).seq;
     switch (event.type) {
       case "dataset_added": {
         // 插补数据集：追加工作区但不切换 active，避免打断用户当前查看的数据
@@ -394,6 +405,7 @@ export default function App() {
               datasetId,
               name: event.name,
               profile: event.profile,
+              profileSeq,
               reports: [],
               imputed: event.imputed,
               sessionId: ownerSid,
@@ -413,15 +425,15 @@ export default function App() {
         const datasetId = event.dataset_id ?? `ds-${Date.now()}`;
         const name = event.name ?? datasetId;
         setWorkspaces((prev) => {
-          const existing = prev.find((w) => w.datasetId === datasetId);
+          const existing = prev.find((w) => w.sessionId === ownerSid && w.datasetId === datasetId);
           if (existing) {
             return prev.map((w) =>
-              w.datasetId === datasetId ? { ...w, profile: event.profile, name } : w
+              w === existing ? applyProfile({ ...w, name }, event.profile, profileSeq, "event") : w
             );
           }
           return [
             ...prev,
-            { datasetId, name, profile: event.profile, reports: [], sessionId: ownerSid },
+            { datasetId, name, profile: event.profile, profileSeq, reports: [], sessionId: ownerSid },
           ];
         });
         // 激活语义必须与后端 active_dataset_id 一致：首次绑定与显式切换才改激活，
@@ -454,7 +466,11 @@ export default function App() {
       case "type_confirmed": {
         setTypeReviewBySession((prev) => ({ ...prev, [ownerSid]: null }));
         setWorkspaces((prev) =>
-          prev.map((w) => (w.datasetId === (event.dataset_id ?? "") ? { ...w, profile: event.profile } : w))
+          prev.map((w) =>
+            w.sessionId === ownerSid && w.datasetId === event.dataset_id
+              ? applyProfile(w, event.profile, profileSeq, "event")
+              : w
+          )
         );
         // 建议已被消费：清掉，避免用户对着同一批建议二次采纳
         setColumnSuggestionsBySession((prev) => ({ ...prev, [ownerSid]: null }));
@@ -770,9 +786,8 @@ export default function App() {
         );
         if (index >= 0) {
           next[index] = {
-            ...next[index],
+            ...applyProfile(next[index], dataset.profile, snapshot.profile_seq, "snapshot"),
             name: dataset.name || next[index].name,
-            profile: dataset.profile,
           };
         } else {
           next.push({
@@ -780,6 +795,7 @@ export default function App() {
             datasetId: dataset.dataset_id,
             name: dataset.name || dataset.dataset_id,
             profile: dataset.profile,
+            profileSeq: snapshot.profile_seq,
             reports: [],
           });
         }

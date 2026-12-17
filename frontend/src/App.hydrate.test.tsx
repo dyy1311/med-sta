@@ -209,3 +209,79 @@ describe("App 刷新恢复（工作区与会话区同源）", () => {
     expect(screen.getByText("统计表交付（1）")).toBeInTheDocument();
   });
 });
+
+it("快照之后到达的旧画像只回放通知，实时改型仍更新画像", async () => {
+  const snapshot = snapshotOf("s1", "d1", "mixed.csv", null);
+  setup([{ session_id: "s1", dataset_id: "d1", name: "mixed.csv", status: "discussing" }], {
+    "/sessions/s1/workspace": () => ({ ...snapshot, profile_seq: 5 }),
+  });
+  render(<App />);
+  const select = await screen.findByLabelText("group 的列类型");
+  const oldProfile = {
+    ...PROFILE,
+    columns: { ...PROFILE.columns, group: { ...PROFILE.columns.group, missing: 2 } },
+  };
+  const ws = FakeWebSocket.latest();
+  act(() => {
+    ws.emit({ type: "data_profile", dataset_id: "d1", name: "mixed.csv", profile: oldProfile, seq: 4 });
+    ws.emit({ type: "type_confirmed", dataset_id: "d1", updated: ["group"], profile: oldProfile, seq: 5 });
+  });
+  expect(screen.getByText(/列类型已更新.*group/)).toBeInTheDocument();
+  expect(select.closest("tr")?.cells[3]).toHaveTextContent("0");
+  const profile = {
+    ...PROFILE,
+    columns: { ...PROFILE.columns, group: { ...PROFILE.columns.group, type: "text" } },
+  };
+  act(() => ws.emit({ type: "type_confirmed", dataset_id: "d1", profile, seq: 6 }));
+  expect(select).toHaveValue("text");
+});
+
+it("同时等待确认的会话各自提交本表的类型", async () => {
+  setup([
+    { session_id: "s1", dataset_id: "d1", name: "first.csv", status: "discussing" },
+    { session_id: "s2", dataset_id: "d2", name: "second.csv", status: "discussing" },
+  ], {
+    "/sessions/s1/workspace": () => snapshotOf("s1", "d1", "first.csv", null),
+    "/sessions/s2/workspace": () => snapshotOf("s2", "d2", "second.csv", null),
+  });
+  render(<App />);
+  await screen.findByText("数据画像");
+  function review(dataset_id: string, type: string) {
+    act(() => FakeWebSocket.latest().emit({
+      type: "type_review", dataset_id, message: "请确认",
+      columns: [{ name: "same", type, missing: 0 }],
+    }));
+  }
+  review("d1", "datetime");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 2/ })); });
+  review("d2", "boolean");
+  expect(screen.getByLabelText("same 的列类型")).toHaveValue("boolean");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 1/ })); });
+  expect(screen.getByLabelText("same 的列类型")).toHaveValue("datetime");
+  fireEvent.click(screen.getByRole("button", { name: "确认类型，开始讨论" }));
+  expect(FakeWebSocket.latest().sent).toContainEqual({ type: "type_confirm", types: { same: "datetime" } });
+});
+
+it.each([[5, "categorical"], [6, "text"]] as const)(
+  "快照迟到时，与事件序号 %i 比较，正确选择画像",
+  async (seq, expected) => {
+    let resolveSnapshot!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { resolveSnapshot = resolve; });
+    const session = { session_id: "s1", dataset_id: "d1", name: "mixed.csv", status: "discussing" };
+    mockFetch([
+      { path: "/sessions", method: "GET", respond: () => jsonResponse({ sessions: [session] }) },
+      { path: "/sessions/s1/workspace", method: "GET", respond: () => pending },
+      { path: "/capabilities", method: "GET", respond: () => jsonResponse({ tools: [], charts: [], planned: [] }) },
+      { path: "/templates", method: "GET", respond: () => jsonResponse({ templates: [] }) },
+    ]);
+    render(<App />);
+    await screen.findByRole("button", { name: /^会话 1/ });
+    const profile = { ...PROFILE, columns: { ...PROFILE.columns, group: { ...PROFILE.columns.group, type: "text" } } };
+    act(() => FakeWebSocket.latest().emit({ type: "data_profile", dataset_id: "d1", name: "mixed.csv", profile, seq }));
+    expect(screen.getByLabelText("group 的列类型")).toHaveValue("text");
+    await act(async () => {
+      resolveSnapshot(jsonResponse({ ...snapshotOf("s1", "d1", "mixed.csv", null), profile_seq: 5 }));
+    });
+    expect(screen.getByLabelText("group 的列类型")).toHaveValue(expected);
+  },
+);

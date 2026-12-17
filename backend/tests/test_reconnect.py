@@ -246,3 +246,19 @@ def test_event_log_rotation(tmp_path, monkeypatch) -> None:
     # 计数器内存值不受轮转影响：继续 commit 时 seq 续接
     frame = log.commit("s-rot", {"type": "progress", "index": 8})
     assert frame["seq"] == 9
+
+
+def test_profile_seq_survives_restart(client, session_id, data_root) -> None:
+    dataset = upload_csv(client, session_id)
+    url = f"/sessions/{session_id}/workspace"
+    assert client.get(url).json()["profile_seq"] == 0
+    result = client.patch(f"{url}/{dataset['dataset_id']}/columns", json={"types": {"value": "ordinal"}})
+    assert result.status_code == 200
+    event = _frames_from_events(data_root, session_id)[-1]
+    assert event["type"] == "type_confirmed"
+    manager_clear()
+    restored = TestClient(create_app(data_root=data_root))
+    assert restored.get(url).json()["profile_seq"] == event["seq"]
+    with restored.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "resume", "last_seq": 0})
+        assert ws.receive_json() == event

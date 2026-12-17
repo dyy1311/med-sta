@@ -28,7 +28,7 @@ class EventLog:
     def _file(self, session_id: str) -> pathlib.Path:
         return self._root / session_id / "events.jsonl"
 
-    def _counter(self, session_id: str) -> int:
+    def latest_seq(self, session_id: str) -> int:
         """惰性恢复：首次访问时从落盘文件读取最大 seq（重启后续接不回退）。"""
         if session_id not in self._counters:
             maximum = 0
@@ -41,19 +41,22 @@ class EventLog:
                             frame = json.loads(line)
                         except ValueError:
                             continue
+                        if not isinstance(frame, dict):
+                            continue
                         lines += 1
                         seq = frame.get("seq")
                         if isinstance(seq, int) and seq > maximum:
                             maximum = seq
                 except OSError:
                     pass
-            self._counters[session_id] = maximum
-            self._line_counts[session_id] = lines
+            # 工作区快照在工作线程读取，不能覆盖并发提交时已推进的序号。
+            self._line_counts.setdefault(session_id, lines)
+            self._counters.setdefault(session_id, maximum)
         return self._counters[session_id]
 
     def commit(self, session_id: str, message: dict) -> dict:
         """分配 seq、落盘并返回完整帧；落盘失败静默降级（投递优先）。"""
-        seq = self._counter(session_id) + 1
+        seq = self.latest_seq(session_id) + 1
         self._counters[session_id] = seq
         frame = {**message, "seq": seq}
         try:
