@@ -29,7 +29,10 @@ class SessionStore:
 
     def save(self, session_id: str, payload: dict) -> bool:
         """原子写快照（临时文件 + os.replace）；失败返回 False 且不留半文件。"""
-        target = self.path_for(session_id)
+        return self.save_json(self.path_for(session_id), payload)
+
+    def save_json(self, target: pathlib.Path, payload: dict) -> bool:
+        """快照与历史文件共用原子替换和失败清理。"""
         tmp = target.with_suffix(".json.tmp")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)

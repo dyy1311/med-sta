@@ -56,7 +56,7 @@ def export_step(
     report_steps = (report or {}).get("steps") or []
     # 负数下标会让 Python 静默导出别的步骤：显式拒绝
     if report is None and report_id:
-        raise HTTPException(status_code=404, detail="历史报告不可用，重启后仅保留最近一次报告")
+        raise HTTPException(status_code=404, detail="历史报告不可用，请确认编号或在原表重新分析")
     if report is None or step_index < 0 or step_index >= len(report_steps):
         raise HTTPException(status_code=404, detail="执行报告不存在")
     step = report["steps"][step_index]

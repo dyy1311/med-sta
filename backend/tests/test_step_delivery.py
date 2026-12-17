@@ -181,7 +181,7 @@ def test_retry_step_reruns_node_and_downstream(tmp_path) -> None:
     ws, conn = _drive_to_review(client, session_id)
     try:
         # 人为把一个已成功节点改成失败（模拟执行期报错后的状态）
-        service._reports[session_id]["steps"][1] = {
+        service.reports[session_id]["steps"][1] = {
             "title": "组间比较",
             "method": "group_compare",
             "status": "failed",
@@ -196,7 +196,7 @@ def test_retry_step_reruns_node_and_downstream(tmp_path) -> None:
         assert step_frames[0]["index"] == 1
         assert step_frames[0]["step"]["status"] == "success"
         assert step_frames[0]["step"]["updated"] is True
-        assert service._reports[session_id]["steps"][1]["status"] == "success"
+        assert service.reports[session_id]["steps"][1]["status"] == "success"
     finally:
         ws.__exit__(None, None, None)
 
@@ -258,7 +258,7 @@ def test_amend_step_reruns_node_with_context(tmp_path) -> None:
     try:
         agent = _AmendAgent()
         service.set_agent(agent)
-        service._reports[session_id]["steps"][1] = {
+        service.reports[session_id]["steps"][1] = {
             "title": "组间比较",
             "method": "group_compare",
             "status": "failed",
@@ -323,7 +323,7 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
 
     ws, conn = _drive_to_review(client, session_id)
     try:
-        first = service._reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
+        first = service.reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
         assert first == pytest.approx(0.0, abs=1e-6)
 
         context = service._contexts.find(session_id)
@@ -333,7 +333,7 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
         conn.send_json({"type": "retry_step", "index": 1})
         collect_until(conn, {"review_request"})
 
-        again = service._reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
+        again = service.reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
         # 原始 value 均值是 4；若没重放标准化，这里会回到 4
         assert again == pytest.approx(0.0, abs=1e-6)
         assert context.node_states[1] == NODE_DONE

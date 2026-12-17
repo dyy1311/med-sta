@@ -56,8 +56,12 @@ def test_export_origin_survives_switch_and_restart(client, session_id, data_root
     with TestClient(create_app(data_root=data_root)) as reopened:
         assert "second.csv" in reopened.get(f"/report/{sid}?format=md").text
         assert _image(reopened, f"/export/{sid}/0?format=png") == latest
-        assert reopened.get(image).status_code == 404
-        assert reopened.get(f"/report/{sid}?report_id={rid}").status_code == 404
+        assert _image(reopened, image) == original
+        assert "first.csv" in reopened.get(f"/report/{sid}?format=md&report_id={rid}").text
+        assert "value" in reopened.get(f"/export/{sid}/0?report_id={rid}").text
+        state = reopened.get(workspace).json()
+        assert state["previous_reports"] == [first]
+        assert state["report_id"] == second["report_id"]
 
 
 def test_same_dataset_retains_original_docx_chart(client, session_id):
@@ -204,3 +208,48 @@ def test_cannot_edit_previous_report_while_next_run_starts(client, session_id, m
             resume.set()
         _, review = collect_until(ws, {"review_request"})
         assert review["report"]["steps"][0]["table"]["rows"][0]["column"] == "age"
+
+
+def test_history_survives_log_rotation_and_one_damaged_archive(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid)
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        first, middle, last = [_run(ws, col) for col in ("age", "value", "age")]
+    folder = data_root / sid
+    snapshot = json.loads((folder / "snapshot.json").read_text())
+    ids = [first["report_id"], middle["report_id"]]
+    assert snapshot["archived_report_ids"] == ids
+    assert snapshot["report"] == last and "previous_reports" not in snapshot
+    (folder / "events.jsonl").write_text("")
+    (folder / "reports" / f"{ids[0]}.json").write_text("{invalid")
+    workspace = f"/sessions/{sid}/workspace"
+    with TestClient(create_app(data_root)) as reopened:
+        state = reopened.get(workspace).json()
+        assert state["previous_reports"] == [middle]
+        assert state["report"] == last
+        assert reopened.get(f"/export/{sid}/0?report_id={ids[0]}").status_code == 404
+        assert reopened.get(f"/export/{sid}/0?report_id={ids[1]}").is_success
+        assert reopened.delete(f"{workspace}/outputs").is_success
+        assert not list((folder / "reports").glob("*.json"))
+    with TestClient(create_app(data_root)) as cleared:
+        state = cleared.get(workspace).json()
+        assert state["previous_reports"] == [] and state["report"] is None
+        assert len(state["datasets"]) == 1
+        for rid in (*ids, last["report_id"]):
+            assert cleared.get(f"/report/{sid}?report_id={rid}").status_code == 404
+
+
+def test_updated_report_is_archived_once_with_final_chart(client, session_id, data_root):
+    sid = session_id
+    upload_csv(client, sid)
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        first = _run(ws)
+        ws.send_json({"type": "plot_later", "step_index": 0, "chart_type": "boxplot"})
+        _, update = collect_until(ws, {"review_request"})
+        assert update["report"]["report_id"] == first["report_id"]
+        expected = _image(client, f"/export/{sid}/0?format=png")
+        _run(ws, "age")
+    with TestClient(create_app(data_root)) as reopened:
+        state = reopened.get(f"/sessions/{sid}/workspace").json()
+        assert state["previous_reports"] == [update["report"]]
+        assert _image(reopened, f"/export/{sid}/0?format=png&report_id={first['report_id']}") == expected

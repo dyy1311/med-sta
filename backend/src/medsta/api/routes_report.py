@@ -33,7 +33,7 @@ def export_report(
     else:
         report = service.reports.get(session_id)
     if not report:
-        detail = "历史报告不可用，重启后仅保留最近一次报告" if report_id else "该会话暂无可导出的分析报告"
+        detail = "历史报告不可用，请确认编号或在原表重新分析" if report_id else "该会话暂无可导出的分析报告"
         raise HTTPException(status_code=404, detail=detail)
 
     data, plan = service.report_source(session_id, report)

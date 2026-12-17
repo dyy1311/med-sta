@@ -24,6 +24,7 @@ from medsta.data.parser import load_table
 from medsta.data.profiler import VALID_COLUMN_TYPES, apply_column_type, profile_dataframe
 from medsta.errors import AppError, ErrorCode, ToolValidationError
 from medsta.pipeline.workflow import AnalysisWorkflow
+from medsta.session.history import ReportHistory, validate_report
 from medsta.session.manager import InvalidStateTransition, SessionData, SessionManager, SessionStatus
 from medsta.session.persistence import SNAPSHOT_VERSION, SessionStore
 from medsta.stats.registry import HARD_ISSUE_CODES, ToolIssue, get_tool, validate_plan
@@ -118,9 +119,7 @@ class SessionService:
         self._executions: dict[str, Any] = {}
         self._revision_notes: dict[str, str] = {}
         self._tasks: dict[str, asyncio.Task] = {}
-        self._reports: dict[str, dict] = {}
-        self._report_plans: dict[str, dict[str, AnalysisPlan]] = {}
-        self._report_history: dict[str, dict[str, dict]] = {}  # session -> report_id -> report
+        self._history = ReportHistory(self._store)
         # 工作区清空产出后的事件 seq：刷新回放时丢掉该 seq 及更早的报告，避免旧图回魂
         self._outputs_cleared_seq: dict[str, int] = {}
         self._pending_chats: dict[str, str] = {}
@@ -225,8 +224,6 @@ class SessionService:
         """组装会话快照：只含重建所需最小状态，不含 DataFrame 数据。"""
         import datetime
 
-        report = self._reports.get(session_id)
-        report_plan = self._report_plans.get(session_id, {}).get((report or {}).get("report_id", ""))
         datasets = []
         for ds_id, data in session.datasets.items():
             datasets.append(
@@ -252,8 +249,7 @@ class SessionService:
             "plan": (
                 session.plan.model_dump() if isinstance(session.plan, AnalysisPlan) else None
             ),
-            "report": report,
-            "report_plan": report_plan.model_dump() if report_plan else None,
+            **self._history.snapshot_fields(session_id),
             "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),
             "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         }
@@ -292,13 +288,14 @@ class SessionService:
             }
             for dataset_id, data in session.datasets.items()
         ]
-        report = self._reports.get(session_id)
+        report = self.reports.get(session_id)
         return {
             "session_id": session_id,
             "status": session.status.value,
             "active_dataset_id": session.active_dataset_id,
             "datasets": datasets,
             "profile_seq": profile_seq,
+            "previous_reports": self._history.previous(session_id),
             "report": report,
             "report_id": (report or {}).get("report_id"),
             "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),
@@ -363,9 +360,7 @@ class SessionService:
                 hint="执行完成或中断后再清空，以免删掉正在写入的图表",
             )
         self._cancel_interpretation(session_id)
-        self._reports.pop(session_id, None)
-        self._report_history.pop(session_id, None)
-        self._report_plans.pop(session_id, None)
+        self._history.drop(session_id, clear_files=True)
         self._wipe_output_artifacts(session)
         frame = await self.broadcast(session_id, {"type": "workspace_outputs_cleared"})
         seq = frame.get("seq")
@@ -393,9 +388,7 @@ class SessionService:
         # 会话级旁路状态一并清空：否则删除后这些条目随进程常驻（内存泄漏），
         # 且 pending_chats/requests 残留可能被同 id 的新会话误用
         self._plans.pop(session_id, None)
-        self._reports.pop(session_id, None)
-        self._report_history.pop(session_id, None)
-        self._report_plans.pop(session_id, None)
+        self._history.drop(session_id)
         self._outputs_cleared_seq.pop(session_id, None)
         self._revision_notes.pop(session_id, None)
         self._pending_chats.pop(session_id, None)
@@ -490,12 +483,8 @@ class SessionService:
                 plan_payload = snapshot.get("plan")
                 plan = AnalysisPlan.model_validate(plan_payload) if plan_payload is not None else None
                 report = snapshot.get("report")
-                if report is not None and (
-                    not isinstance(report, dict)
-                    or not isinstance(report.get("steps"), list)
-                    or not all(isinstance(step, dict) for step in report["steps"])
-                ):
-                    raise ValueError("快照报告结构无效")
+                if report is not None:
+                    validate_report(report)
                 report_plan = None
                 if report:
                     if snapshot.get("report_plan") is not None:
@@ -516,11 +505,9 @@ class SessionService:
             if report:
                 report_id = str(report.get("report_id") or uuid.uuid4().hex[:8])
                 report["report_id"] = report_id
-                self._reports[session_id] = report
-                self._report_history.setdefault(session_id, {})[report_id] = report
                 if report_plan is not None:
-                    self._report_plans.setdefault(session_id, {})[report_id] = report_plan
                     self._stamp_plot_style(report, report_plan)
+                self._history.restore(session_id, snapshot, report, report_plan)
             cleared_seq = snapshot.get("outputs_cleared_seq")
             if isinstance(cleared_seq, int):
                 self._outputs_cleared_seq[session_id] = cleared_seq
@@ -533,24 +520,21 @@ class SessionService:
         """只按执行时的绑定定位，切换工作表、讨论新方案都不改变既有报告。"""
         session = self.manager.get(session_id)
         data = session.datasets.get(report.get("dataset_id", "")) if session else None
-        plan = self._report_plans.get(session_id, {}).get(report.get("report_id", ""))
+        plan = self._history.plan(session_id, report)
         return data, plan
 
     def _save_report(self, session_id: str, report: dict, plan: AnalysisPlan) -> None:
-        report_id = report["report_id"]
         self._stamp_plot_style(report, plan)
-        self._report_plans.setdefault(session_id, {})[report_id] = plan.model_copy(deep=True)
-        self._report_history.setdefault(session_id, {})[report_id] = report
-        self._reports[session_id] = report
+        self._history.save(session_id, report, plan)
         self._persist(session_id)
 
     @property
     def reports(self) -> dict[str, dict]:
-        return self._reports
+        return self._history.latest
 
     @property
     def report_history(self) -> dict[str, dict[str, dict]]:
-        return self._report_history
+        return self._history.by_id
 
     @property
     def plans(self) -> dict[str, AnalysisPlan]:
@@ -1262,7 +1246,7 @@ class SessionService:
             if data is None:
                 return
             report = payload.get("report", {})
-            report["report_id"] = uuid.uuid4().hex[:8]
+            report["report_id"] = uuid.uuid4().hex
             report["dataset_id"] = dataset_id
             self._save_report(session_id, report, plan)
             logger.debug("flow review ready %s", session_id[:8])
@@ -1440,7 +1424,7 @@ class SessionService:
         if result is None:
             logger.debug("interpret skipped %s", session_id[:8])
             return
-        current = self._reports.get(session_id)
+        current = self.reports.get(session_id)
         if current is not report or _step_signature(current) != signature:
             logger.debug("interpret stale dropped %s", session_id[:8])
             return
@@ -1458,7 +1442,7 @@ class SessionService:
     async def _answer(self, session_id: str, question: str, send: SendFn) -> None:
         """交付态答疑：只解释已交付结果，不产新方案、不改状态。"""
         session = self.manager.get(session_id)
-        report = self._reports.get(session_id)
+        report = self.reports.get(session_id)
         data, plan = self.report_source(session_id, report or {})
         if session is None or report is None or data is None or plan is None:
             await send(
@@ -1578,7 +1562,7 @@ class SessionService:
             # 重启恢复的审阅态：报告已从快照还原，但执行句柄不在内存。
             # 此前只能重看、不能交付（点「确认交付」必撞 NO_ACTIVE_RUN）。
             # 这里属于「恢复期状态重建」，与 restore_all 同口径直接赋值、不走转移表。
-            restored_report = self._reports.get(session_id)
+            restored_report = self.reports.get(session_id)
             if (
                 event.get("decision") == "accept"
                 and restored_report is not None
@@ -1610,7 +1594,7 @@ class SessionService:
                     ).to_event()
                 )
                 return
-            report = self._reports.get(session_id) or execution.result.get_state("report")
+            report = self.reports.get(session_id) or execution.result.get_state("report")
             self.manager.transition(session_id, SessionStatus.DELIVERED)
             # 落盘先于送达：客户端看到 delivered 时交付态已持久化，
             # 也避免 accept 后立即断连把 persist 连同 await 链一起取消
@@ -1878,7 +1862,7 @@ class SessionService:
     def _retry_preconditions(self, session_id: str) -> tuple[Any, dict, AnalysisPlan] | None:
         """读取重试所需上下文（数据 / 报告 / 方案），缺失时返回 None。"""
         session = self.manager.get(session_id)
-        report = self._reports.get(session_id)
+        report = self.reports.get(session_id)
         if session is None or report is None:
             return None
         data, plan = self.report_source(session_id, report)
@@ -1951,7 +1935,6 @@ class SessionService:
                 payload.get("error"),
             )
             report["steps"][index] = payload
-            self._reports[session_id] = report
             await send(
                 {
                     "type": "step_result",
@@ -2175,7 +2158,7 @@ class SessionService:
             return
         execution = self._executions.get(session_id)
         workflow = self._workflows.get(session_id)
-        report = self._reports.get(session_id)
+        report = self.reports.get(session_id)
         if execution is not None and report is not None and (
             workflow is None or workflow.execution_done()
         ):
