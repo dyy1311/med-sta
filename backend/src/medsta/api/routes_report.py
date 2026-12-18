@@ -28,15 +28,11 @@ def export_report(
     if format not in _FORMATS:
         raise HTTPException(status_code=400, detail=f"未知格式：{format}（可选 {'/'.join(_FORMATS)}）")
 
-    if report_id:
-        report = service.report_history.get(session_id, {}).get(report_id)
-    else:
-        report = service.reports.get(session_id)
+    report, data, plan = service.export_source(session_id, report_id)
     if not report:
         detail = "历史报告不可用，请确认编号或在原表重新分析" if report_id else "该会话暂无可导出的分析报告"
         raise HTTPException(status_code=404, detail=detail)
 
-    data, plan = service.report_source(session_id, report)
     if data is None:
         raise HTTPException(status_code=404, detail="缺少报告来源，请使用原工作表重新分析")
     label = data.name or session_id

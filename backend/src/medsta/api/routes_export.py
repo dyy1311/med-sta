@@ -48,11 +48,7 @@ def export_step(
     report_id: str | None = None,
 ):
     service = request.app.state.service
-    if report_id:
-        # 历史报告寻址导出（M2）：缺省仍取最新报告
-        report = service.report_history.get(session_id, {}).get(report_id)
-    else:
-        report = service.reports.get(session_id)
+    report, data, plan = service.export_source(session_id, report_id)
     report_steps = (report or {}).get("steps") or []
     # 负数下标会让 Python 静默导出别的步骤：显式拒绝
     if report is None and report_id:
@@ -61,7 +57,6 @@ def export_step(
         raise HTTPException(status_code=404, detail="执行报告不存在")
     step = report["steps"][step_index]
     if format in _IMAGE_MEDIA_TYPES:
-        data, plan = service.report_source(session_id, report)
         if data is None or plan is None or step_index >= len(plan.steps):
             raise HTTPException(status_code=404, detail="缺少报告来源，请使用原工作表重新分析")
         plan_step = plan.steps[step_index]

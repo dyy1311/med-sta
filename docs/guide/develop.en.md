@@ -55,4 +55,13 @@ From 0.2.0, create each application with `create_app(data_root=...)` and use `ap
 
 Give each app a separate root. It contains a directory for each session ID and a `templates/` directory for saved chains. The default `data/sessions` still uses its sibling `data/records` for workflow records. A root whose name differs from `sessions` now uses the sibling `<root-name>.records`. Existing records are not migrated automatically. Keep all roots and record directories distinct. Multiple processes writing to the same store are unsupported.
 
-In `GET /sessions/{session_id}/workspace`, `previous_reports` runs from oldest to newest. The latest run stays in `report`. When a complete history is present, merge only workspace events newer than `profile_seq`. Older servers without `previous_reports` still require replay. See the [architecture and test matrix](../reviews/v0.2.0-follow-up.md).
+## Report history API
+
+The default `GET /sessions/{sid}/workspace` returns the latest `report` and all `previous_reports` in chronological order. For a long session use the same compact mode as the web app.
+
+1. Append `?history=compact`. The response keeps the latest report, empties `previous_reports` and adds `report_pages` keyed by dataset ID. Each page includes up to ten recent summaries, oldest first, excluding the session’s latest run. The empty key holds legacy reports with unknown sources.
+2. When `next_before` is present, call `GET /sessions/{sid}/reports?dataset_id={id}&before={next_before}&limit=10`. Prepend the returned items. The cursor excludes the named report and stays stable across new runs. Valid limits are 1 to 50. Use an empty dataset ID for unknown sources.
+3. Fetch `GET /sessions/{sid}/reports/{report_id}` to open a run. An unavailable file or expired cursor returns 404. Refresh the index and check the archive. Exports keep their existing URLs.
+4. On full WebSocket replay, send `{"type":"resume","last_seq":0,"history":"compact"}`. Archived review cards skip table and result payloads. Incremental replay stays complete. Merge workspace events newer than `profile_seq`.
+
+Older snapshots rebuild the index once per startup until the next save. New snapshots store short summaries. The files in `reports/` remain necessary for details and exports. Run `python scripts/benchmark_history.py` from the project root with the backend installed.

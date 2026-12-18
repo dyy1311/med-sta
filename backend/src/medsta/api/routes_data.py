@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import os
 import pathlib
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Query, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from medsta.data.parser import load_table
@@ -194,12 +195,32 @@ async def clear_workspace_outputs(session_id: str, request: Request) -> dict:
 
 
 @router.get("/sessions/{session_id}/workspace")
-def get_workspace(session_id: str, request: Request) -> dict:
+def get_workspace(session_id: str, request: Request, history: Literal["full", "compact"] = "full") -> dict:
     """会话工作区快照（刷新后右栏与会话区同源；事件流轮转也能重建）。"""
     try:
-        return request.app.state.service.workspace_snapshot(session_id)
+        return request.app.state.service.workspace_snapshot(session_id, compact=history == "compact")
     except KeyError:
         raise HTTPException(status_code=404, detail="会话不存在") from None
+
+
+@router.get("/sessions/{session_id}/reports")
+def list_report_history(
+    session_id: str, request: Request, dataset_id: str, before: str | None = None,
+    limit: int = Query(10, ge=1, le=50),
+) -> dict:
+    """按表列出历史摘要。before 为上页返回的排他游标。"""
+    try:
+        return request.app.state.service.report_page(session_id, dataset_id, before, limit)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="工作表或历史游标不可用，请刷新工作区") from None
+
+
+@router.get("/sessions/{session_id}/reports/{report_id}")
+def get_report_detail(session_id: str, report_id: str, request: Request) -> dict:
+    entry = request.app.state.service.report_entry(session_id, report_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="该轮报告不可用，请检查归档或重新执行")
+    return entry[0]
 
 
 @router.post("/sessions/{session_id}/workspace/{dataset_id}/activate")

@@ -267,7 +267,7 @@ class SessionService:
         """公共落盘入口：供绕过 service 的 REST 路由（上传/列类型）调用。"""
         self._persist(session_id)
 
-    def workspace_snapshot(self, session_id: str) -> dict:
+    def workspace_snapshot(self, session_id: str, *, compact: bool = False) -> dict:
         """会话工作区快照：数据集画像 + 激活项 + 当前报告。
 
         刷新后的右栏不能只靠 WS 事件流重建（事件流会轮转、data_profile 可能已被裁掉），
@@ -295,7 +295,8 @@ class SessionService:
             "active_dataset_id": session.active_dataset_id,
             "datasets": datasets,
             "profile_seq": profile_seq,
-            "previous_reports": self._history.previous(session_id),
+            "previous_reports": [] if compact else self._history.previous(session_id),
+            **({"report_pages": self._history.pages(session_id)} if compact else {}),
             "report": report,
             "report_id": (report or {}).get("report_id"),
             "outputs_cleared_seq": self._outputs_cleared_seq.get(session_id),
@@ -363,7 +364,8 @@ class SessionService:
         # 先保存不含产出的快照。保存失败时仍可下载旧结果并重试清空。
         seq = self._event_log.latest_seq(session_id) + 1
         snapshot = self._build_snapshot(session_id, session)
-        snapshot.update(report=None, report_plan=None, archived_report_ids=[], outputs_cleared_seq=seq)
+        snapshot.update(report=None, report_plan=None, archived_report_ids=[], report_summaries=[],
+                        outputs_cleared_seq=seq)
         if not self._store.save(session_id, snapshot):
             raise AppError(ErrorCode.EXECUTION_FAILED, "无法保存会话快照，产出未清空，请检查磁盘后重试")
         self._cancel_interpretation(session_id)
@@ -524,10 +526,22 @@ class SessionService:
         self, session_id: str, report: dict
     ) -> tuple[SessionData | None, AnalysisPlan | None]:
         """只按执行时的绑定定位，切换工作表、讨论新方案都不改变既有报告。"""
-        session = self.manager.get(session_id)
-        data = session.datasets.get(report.get("dataset_id", "")) if session else None
-        plan = self._history.plan(session_id, report)
-        return data, plan
+        return self._source_table(session_id, report), self._history.plan(session_id, report)
+
+    def _source_table(self, sid: str, report: dict) -> SessionData | None:
+        session = self.manager.get(sid)
+        return session.datasets.get(report.get("dataset_id", "")) if session else None
+
+    def export_source(
+        self, sid: str, rid: str | None,
+    ) -> tuple[dict | None, SessionData | None, AnalysisPlan | None]:
+        if not rid:
+            report = self.reports.get(sid)
+            return (report, *self.report_source(sid, report)) if report else (None, None, None)
+        entry = self.report_entry(sid, rid)
+        if not entry:
+            return None, None, None
+        return entry[0], self._source_table(sid, entry[0]), entry[1]
 
     def _save_report(self, session_id: str, report: dict, plan: AnalysisPlan) -> None:
         self._stamp_plot_style(report, plan)
@@ -540,7 +554,18 @@ class SessionService:
 
     @property
     def report_history(self) -> dict[str, dict[str, dict]]:
-        return self._history.by_id
+        # 旧 Python 调用者的完整视图。单次导出走 report_entry。
+        return {sid: {r["report_id"]: r for r in [*self._history.previous(sid), latest]}
+                for sid, latest in self.reports.items()}
+
+    def report_entry(self, sid: str, rid: str) -> tuple[dict, AnalysisPlan | None] | None:
+        return self._history.lookup(sid, rid)
+
+    def report_page(self, sid: str, dataset_id: str, before: str | None, limit: int) -> dict:
+        session = self.manager.get(sid)
+        if session is None or (dataset_id and dataset_id not in session.datasets):
+            raise KeyError(sid)
+        return self._history.page(sid, dataset_id, before, limit)
 
     @property
     def plans(self) -> dict[str, AnalysisPlan]:

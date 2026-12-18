@@ -87,7 +87,11 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
             # 035 断线重连：客户端带 last_seq 时先补发缺口帧（原帧原 seq，绕过包装）
             last_seq = event.get("last_seq")
             if event.get("type") == "resume" and isinstance(last_seq, int):
-                for frame in event_log.read_after(session_id, last_seq):
+                for frame in event_log.read_after(
+                    session_id, last_seq,
+                    compact=event.get("history") == "compact" and last_seq == 0,
+                    latest_id=service.reports.get(session_id, {}).get("report_id"),
+                ):
                     async with send_lock:
                         await websocket.send_json(frame)
 

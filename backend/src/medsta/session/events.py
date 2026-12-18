@@ -87,22 +87,35 @@ class EventLog:
         os.replace(tmp, path)
         self._line_counts[session_id] = len(lines)
 
-    def read_after(self, session_id: str, last_seq: int) -> list[dict]:
-        """读取 seq 大于 last_seq 的全部历史帧（损坏行跳过）。"""
+    def read_after(
+        self, session_id: str, last_seq: int, *, compact: bool = False, latest_id: str | None = None
+    ) -> list[dict]:
+        """按原序号回放。精简模式仅保留历史审阅卡所需的标题、状态和图表引用。"""
         frames: list[dict] = []
-        path = self._file(session_id)
-        if not path.is_file():
-            return frames
+        pending: list[dict] = []
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            with self._file(session_id).open("rb") as stream:
+                for line in stream:
+                    try:
+                        frame = json.loads(line)
+                    except ValueError:
+                        continue
+                    seq = frame.get("seq") if isinstance(frame, dict) else None
+                    if not isinstance(seq, int) or seq <= last_seq:
+                        continue
+                    if compact:
+                        if frame.get("type") == "step_result":
+                            pending.append(frame.get("step"))
+                        if frame.get("type") in {"review_request", "delivered"}:
+                            report = frame.get("report") or {}
+                            if report.get("report_id") and report["report_id"] != latest_id:
+                                for step in [*pending, *report.get("steps", [])]:
+                                    if isinstance(step, dict):
+                                        step.pop("table", None)
+                                        step.pop("result", None)
+                                frame["summary_only"] = True
+                            pending.clear()
+                    frames.append(frame)
         except OSError:
-            return frames
-        for line in lines:
-            try:
-                frame = json.loads(line)
-            except ValueError:
-                continue
-            seq = frame.get("seq")
-            if isinstance(seq, int) and seq > last_seq:
-                frames.append(frame)
+            pass
         return frames

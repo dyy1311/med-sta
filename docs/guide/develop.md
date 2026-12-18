@@ -55,4 +55,13 @@ MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash s
 
 每个实例使用独立目录。会话位于根目录下的会话编号子目录，工作链模板位于根目录下的 `templates/`。默认根 `data/sessions` 继续使用同级 `data/records` 保存工作流记录。根目录名称非 `sessions` 时，同级记录目录改为 `<根目录名>.records`，旧记录不会自动迁移。请避免不同实例的根目录和记录目录重叠。当前没有多进程共享写入协调。
 
-`GET /sessions/{session_id}/workspace` 的 `previous_reports` 按时间从早到晚排列，末轮仍在 `report`。客户端收到完整历史后，只合并晚于 `profile_seq` 的工作区事件。缺少历史字段的旧服务端仍依赖回放。见[架构与测试矩阵](../reviews/v0.2.0-follow-up.md)。
+## 报告历史接口
+
+默认的 `GET /sessions/{sid}/workspace` 返回最新一轮 `report` 和按时间升序排列的全部 `previous_reports`。长会话可以采用与工作台相同的精简模式。
+
+1. 加上 `?history=compact`。返回值保留最新报告，将 `previous_reports` 置空，并按数据集编号返回 `report_pages`。每表最多返回最近十轮的摘要，按从早到晚排列，排除会话最新轮。空键存放来源未知的旧报告。
+2. 若有 `next_before`，请求 `GET /sessions/{sid}/reports?dataset_id={id}&before={next_before}&limit=10`。将返回的条目放到现有列表前面。游标排除指定轮次，新增报告时保持稳定。每页允许 1 至 50 条。旧报告来源未知时传空的数据集编号。
+3. 用 `GET /sessions/{sid}/reports/{report_id}` 读取选中轮次。归档不可用或游标失效时返回 404，请刷新索引并检查文件。导出地址保持不变。
+4. WebSocket 全量回放可发送 `{"type":"resume","last_seq":0,"history":"compact"}`。旧审阅卡省略表格和结果正文，增量回放仍保持完整。工作区只合并晚于 `profile_seq` 的事件。
+
+旧快照在下一次保存前每次启动都需要重建索引。新快照保存简短摘要。读取和导出明细仍依赖 `reports/` 中的文件。安装后端后，可在项目根运行 `python scripts/benchmark_history.py` 复测。
