@@ -18,7 +18,7 @@ export function clearReports(tabs: WorkspaceTab[], sid: string, seq?: number | n
     if (tab.sessionId !== sid || (seq != null && (tab.reportSeq ?? -1) >= seq)) return tab;
     // HTTP 清空响应有可能晚于下一轮 WebSocket 事件。
     const reports = seq == null ? [] : tab.reports.filter(r => (r.eventSeq ?? -1) > seq);
-    return { ...tab, reports, reportSeq: seq ?? tab.reportSeq };
+    return { ...tab, reports, historyPage: undefined, unknownPage: undefined, reportSeq: seq ?? tab.reportSeq };
   });
 }
 
@@ -45,6 +45,8 @@ export function restoreReports(
     if ((tab.reportSeq ?? -1) > seq) continue;
     live.set(tab, tab.reports.filter(item => (item.eventSeq ?? -1) > seq));
     tab.reportSeq = seq;
+    tab.historyPage = seq >= clearedAt ? snapshot.report_pages?.[tab.datasetId] : undefined;
+    tab.unknownPage = seq >= clearedAt ? snapshot.report_pages?.[""] : undefined;
     tab.reports = [];
   }
   if (seq >= clearedAt) {

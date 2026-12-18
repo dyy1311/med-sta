@@ -160,7 +160,21 @@ export interface AppErrorPayload {
   detail?: unknown;
 }
 
+export interface ReportSummary {
+  report_id: string;
+  dataset_id: string;
+  title: string;
+}
+
+export interface ReportPage {
+  items: ReportSummary[];
+  total: number;
+  next_before: string | null;
+}
+
 export interface WorkspaceTab {
+  historyPage?: ReportPage;
+  unknownPage?: ReportPage;
   datasetId: string;
   name: string;
   profile: TableProfile;
@@ -186,6 +200,7 @@ export interface WorkspaceSnapshot {
     type_confirmed: boolean;
     active: boolean;
   }[];
+  report_pages?: Record<string, ReportPage>;
   previous_reports?: ExecutionReport[];
   report: ExecutionReport | null;
   report_id: string | null;
@@ -273,7 +288,7 @@ export type WsEvent =
       skipped?: string[];
     }
   | PlanEvent
-  | { type: "review_request"; report: ExecutionReport; updated?: boolean }
+  | { type: "review_request"; summary_only?: boolean; report: ExecutionReport; updated?: boolean }
   | ({ type: "interpretation" } & Interpretation)
   | {
       type: "answer";

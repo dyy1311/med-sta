@@ -1,4 +1,4 @@
-import type { Capabilities, TableProfile, WorkspaceSnapshot, WsEvent } from "../types";
+import type { Capabilities, ExecutionReport, ReportPage, TableProfile, WorkspaceSnapshot, WsEvent } from "../types";
 
 /** 044：登录令牌（localStorage）；所有请求与 WS 自动携带 */
 export function authHeaders(): Record<string, string> {
@@ -79,6 +79,7 @@ export interface SessionConnection {
 }
 
 export interface ConnectOptions {
+  compactHistory?: boolean;
   /** 断线重连时携带的客户端已收最大事件 seq（缺口补发） */
   getLastSeq?: () => number | null;
   /** 连接状态回调：connected（含重连成功）/ reconnecting */
@@ -120,7 +121,10 @@ export function connectSession(
       const wantResume = shouldResume ? shouldResume() : lastSeq != null;
       if (wantResume) {
         // last_seq 缺省 0：首连回放全部历史帧（刷新/重启后重建聊天上下文）
-        socket?.send(JSON.stringify({ type: "resume", last_seq: lastSeq ?? 0 }));
+        socket?.send(JSON.stringify({
+          type: "resume", last_seq: lastSeq ?? 0,
+          ...(options.compactHistory && !lastSeq ? { history: "compact" } : {}),
+        }));
       }
       onOpen?.();
     };
@@ -179,11 +183,24 @@ export function artifactUrl(sessionId: string, filename: string): string {
 /** 切换会话的激活工作区：宿主持久化 active_dataset_id，后续分析与画像以它为准。
  *  用 REST（而非 WS）是为了与 WS 连接状态解耦——跨会话切标签时连接正在重连。 */
 export async function fetchWorkspace(sessionId: string): Promise<WorkspaceSnapshot> {
-  const resp = await apiFetch(`/sessions/${sessionId}/workspace`);
+  const resp = await apiFetch(`/sessions/${sessionId}/workspace?history=compact`);
   if (!resp.ok) {
     throw new Error(`工作区快照加载失败（${resp.status}）`);
   }
   return resp.json();
+}
+
+export async function fetchOlderReports(sid: string, datasetId: string, before: string, signal: AbortSignal): Promise<ReportPage> {
+  const query = new URLSearchParams({ dataset_id: datasetId, before });
+  const response = await apiFetch(`/sessions/${sid}/reports?${query}`, { signal });
+  if (!response.ok) throw new Error("历史索引不可用，请刷新工作区");
+  return response.json();
+}
+
+export async function fetchReport(sid: string, id: string, signal: AbortSignal): Promise<ExecutionReport> {
+  const response = await apiFetch(`/sessions/${sid}/reports/${encodeURIComponent(id)}`, { signal });
+  if (!response.ok) throw new Error("该轮报告不可用，请检查归档或重新执行");
+  return response.json();
 }
 
 /** 清空工作区既往产出：图表/统计表/执行报告删除，导入表格保留。 */

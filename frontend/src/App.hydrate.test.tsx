@@ -469,3 +469,63 @@ it("来源未知的旧多表归档单列，不进入任何表的报告轮次", a
   expect(screen.queryByRole("link", { name: "导出报告" })).toBeNull();
   expect(screen.getByRole("link", { name: "CSV" }).getAttribute("href")).toContain("report_id=legacy");
 });
+
+const compactPage = {
+  items: [{ report_id: "old", dataset_id: "d1", title: "上轮描述" }], total: 2, next_before: "old",
+};
+
+function setupHistory(routes: Parameters<typeof mockFetch>[0]) {
+  const session = { session_id: "s1", dataset_id: "d1", name: "one.csv", status: "delivered" };
+  const snapshot = snapshotOf("s1", "d1", "one.csv", { ...REPORT_WITH_ID, dataset_id: "d1" });
+  snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d2", name: "second.csv", active: false });
+  return mockFetch([
+    { path: "/sessions", respond: () => jsonResponse({ sessions: [session] }) },
+    { path: "/sessions/s1/workspace", respond: () => jsonResponse({
+      ...snapshot, profile_seq: 10, previous_reports: [], report_pages: { d1: compactPage },
+    }) },
+    { path: "/capabilities", respond: () => jsonResponse({ tools: [], charts: [], planned: [] }) },
+    { path: "/templates", respond: () => jsonResponse({ templates: [] }) },
+    ...routes,
+  ]);
+}
+
+it("精简快照按表翻页，按需载入一轮，失败可重试", async () => {
+  let attempts = 0;
+  const fetcher = setupHistory([
+    { path: "/sessions/s1/reports", respond: () => jsonResponse({
+      items: [{ report_id: "first", dataset_id: "d1", title: "最早一轮" }], total: 2, next_before: null,
+    }) },
+    { path: "/sessions/s1/reports/first", respond: () => ++attempts === 1
+      ? jsonResponse({ detail: "unavailable" }, 404)
+      : jsonResponse({ ...REPORT, report_id: "first", dataset_id: "d1" }) },
+  ]);
+  render(<App />);
+  const rounds = await screen.findByLabelText("报告轮次");
+  expect(fetcher).toHaveBeenCalledWith("/sessions/s1/workspace?history=compact", expect.anything());
+  expect(rounds).toHaveValue("r1");
+  expect(screen.getByText(/第 2 轮 · 上轮描述/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("加载更早轮次"));
+  await screen.findByRole("option", { name: /第 1 轮 · 最早一轮/ });
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes("reports?dataset_id=d1&before=old"))).toBe(true);
+  expect(attempts).toBe(0);
+  fireEvent.change(rounds, { target: { value: "first" } });
+  fireEvent.click(await screen.findByText("重试加载报告"));
+  await screen.findByText("统计表交付（2）");
+  expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=first");
+  fireEvent.change(rounds, { target: { value: "r1" } });
+  expect(screen.getByText("统计表交付（1）")).toBeInTheDocument();
+});
+
+it.each(["切表", "清空"])("历史明细晚于%s时不能重新挂回", async (action) => {
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>(done => { resolve = done; });
+  setupHistory([{ path: "/sessions/s1/reports/old", respond: () => pending }]);
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("报告轮次"), { target: { value: "old" } });
+  await screen.findByText("正在加载报告…");
+  if (action === "切表") fireEvent.click(screen.getByText("second.csv"));
+  else act(() => FakeWebSocket.latest().emit({ type: "workspace_outputs_cleared", seq: 11 }));
+  await act(async () => resolve(jsonResponse({ ...REPORT, report_id: "old", dataset_id: "d1" })));
+  expect(screen.queryByLabelText("报告轮次")).toBeNull();
+  expect(screen.queryByRole("link", { name: "CSV" })).toBeNull();
+});

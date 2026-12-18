@@ -556,7 +556,7 @@ export default function App() {
           event.report.dataset_id ??
           chatSessionsRef.current.find((c) => c.sessionId === ownerSid)?.datasetId ?? "";
         setWorkspaces((prev) => {
-          if (skipWorkspace) return prev;
+          if (skipWorkspace || event.summary_only) return prev;
           const incoming = { ...event.report, eventSeq: replaySeq };
           const target =
             prev.find((w) => w.sessionId === ownerSid && w.datasetId === boundDatasetId) ??
@@ -825,6 +825,7 @@ export default function App() {
       },
       undefined,
       {
+        compactHistory: true,
         getLastSeq: () => lastSeqRef.current[sid] ?? null,
         // 有已知 seq（重连/切回）或恢复的会话（刷新后）都回放；本地新建不回放
         shouldResume: () =>

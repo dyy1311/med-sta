@@ -1,3 +1,4 @@
+import { useReportArchive } from "./useReportArchive";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, ChevronDown, CloudUpload, Eraser, FileSpreadsheet, Inbox, Plus } from "lucide-react";
@@ -98,6 +99,38 @@ interface Props {
   onRestyleChart?: (stepIndex: number, chartType: string, style: PlotStyle, method: string) => void;
 }
 
+function RoundPicker({ archive, legacy = false }: {
+  archive: ReturnType<typeof useReportArchive>; legacy?: boolean;
+}) {
+  const { total, options, selected } = archive;
+  return (
+    <>
+      {archive.more && (
+        <button type="button" disabled={archive.paging} onClick={archive.loadMore} className="text-primary underline">
+          {archive.paging ? "正在加载…" : "加载更早轮次"}
+        </button>
+      )}
+      {archive.pageError && <span role="alert">历史索引不可用，请重试或刷新</span>}
+      {total > 1 && selected && (
+        <select
+          aria-label={legacy ? "来源未知的旧结果轮次" : "报告轮次"}
+          value={selected}
+          onChange={event => archive.choose(event.target.value)}
+          className="max-w-36 cursor-pointer rounded-lg border border-ink/15 bg-white px-1.5 py-0.5 text-[11px]"
+        >
+          {options.map(({ id, title }, i) => id && (
+            <option key={id} value={id}>第 {total - options.length + i + 1} 轮 · {title ?? "报告"}</option>
+          ))}
+        </select>
+      )}
+      {archive.loading && <span role="status">正在加载报告…</span>}
+      {archive.failed && (
+        <span role="alert">报告不可用。<button type="button" className="text-primary underline" onClick={archive.retry}>重试加载报告</button></span>
+      )}
+    </>
+  );
+}
+
 function collectTables(reports: ExecutionReport[]) {
   return reports.flatMap(report => report.steps.flatMap((step, reportIndex) =>
     step.table?.rows?.length ? [{ report, step, reportIndex }] : []
@@ -122,7 +155,6 @@ export default function WorkspacePanel({
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const splitRootRef = useRef<HTMLDivElement>(null);
-  const [exportChoice, setExportChoice] = useState<{ latest: string; id: string }>();
   const [reportStyle, setReportStyle] = useState("academic");
   const [reportFormat, setReportFormat] = useState("docx");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -172,8 +204,11 @@ export default function WorkspacePanel({
   const active = workspaces.find((workspace) => workspace.datasetId === activeId) ?? workspaces[0];
   // 来源不明的旧多表结果只能按会话下载，不能计入任一原表的轮次。
   const ambiguous = (report: ExecutionReport) => !report.dataset_id && workspaces.length > 1;
-  const reports = (active?.reports ?? []).filter(report => !ambiguous(report));
-  const legacy = workspaces.flatMap(tab => tab.reports.filter(ambiguous));
+  const archive = useReportArchive(sessionId, active?.datasetId ?? "", active?.historyPage,
+    (active?.reports ?? []).filter(report => !ambiguous(report)));
+  const unknown = useReportArchive(sessionId, "", active?.unknownPage, []);
+  const reports = archive.reports;
+  const legacy = [...unknown.reports, ...workspaces.flatMap(tab => tab.reports.filter(ambiguous))];
   const tableGroups = [
     { title: "统计表交付", tables: collectTables(reports) },
     { title: "来源未知的旧结果表", tables: collectTables(legacy) },
@@ -181,8 +216,7 @@ export default function WorkspacePanel({
   const tableCount = tableGroups.reduce((count, group) => count + group.tables.length, 0);
   // 实时图表倒序：所有轮次都展示，最新交付的在最上面
   const latestReport = reports[reports.length - 1];
-  const exportReport = exportChoice && exportChoice.latest === latestReport?.report_id
-    ? reports.find(r => r.report_id === exportChoice.id) ?? latestReport : latestReport;
+  const exportReport = archive.current;
   const newestSeq = Math.max(0, ...workspaces.map(tab => tab.reports.at(-1)?.eventSeq ?? 0));
   const charts = reports
     // 旧版多表会话无法可靠定位图表，保留已存统计表，避免拼出其他表的同名图。
@@ -224,7 +258,7 @@ export default function WorkspacePanel({
           Object.keys(step.result ?? {}).filter((key) => key !== "method_note").length > 0
       )
   );
-  const hasTables = tableCount > 0 || resultOnlySteps.length > 0;
+  const hasTables = unknown.total > 0 || tableCount > 0 || resultOnlySteps.length > 0;
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -432,25 +466,12 @@ export default function WorkspacePanel({
             <span className="min-w-0 text-xs font-medium leading-relaxed text-primary-dark">
               图表交付
               {charts.length > 0 ? `（${charts.length}）` : ""}
-              {reports.length > 1 ? ` · ${reports.length} 轮` : ""}
+              {archive.total > 1 ? ` · ${archive.total} 轮` : ""}
             </span>
             <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
-            {reports.length > 0 && (
+            <RoundPicker archive={archive} />
+            {exportReport && (
               <>
-                {reports.length > 1 && latestReport.report_id && (
-                  <select
-                    aria-label="报告轮次"
-                    value={exportReport.report_id}
-                    onChange={(event) => setExportChoice({ latest: latestReport.report_id!, id: event.target.value })}
-                    className="max-w-32 cursor-pointer rounded-lg border border-ink/15 bg-white px-1.5 py-0.5 text-[11px]"
-                  >
-                    {reports.map((item, i) => item.report_id && (
-                      <option key={item.report_id} value={item.report_id}>
-                        第 {i + 1} 轮 · {item.steps[0]?.title ?? "报告"}
-                      </option>
-                    ))}
-                  </select>
-                )}
                 <select
                   aria-label="报告风格"
                   value={reportStyle}
@@ -544,6 +565,11 @@ export default function WorkspacePanel({
                   表格
                   {`（${tableCount + resultOnlySteps.length}）`}
                 </span>
+                {unknown.total > 0 && (
+                  <span className="flex flex-wrap items-center gap-1 text-xs">
+                    来源未知的旧结果 <RoundPicker archive={unknown} legacy />
+                  </span>
+                )}
                 <CollapseToggle
                   collapsed={folded.table}
                   label="表格"

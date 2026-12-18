@@ -171,7 +171,11 @@ test("手动装配保存模板，刷新后复用并下载统计结果", async ({
   await expect(rounds).toBeVisible();
   await expect(rounds.locator("option")).toHaveCount(2);
   expect(await rounds.inputValue()).not.toBe(firstId);
+  await expect(page.getByText("统计表交付（1）")).toBeVisible();
+  const detail = page.waitForResponse(response => response.url().endsWith(`/reports/${firstId}`));
   await rounds.selectOption(firstId!);
+  expect((await detail).status()).toBe(200);
+  await expect(page.getByText("统计表交付（2）")).toBeVisible();
   await page.getByLabel("报告格式").selectOption("md");
   const reportUrl = await page.getByRole("link", { name: "导出报告" }).getAttribute("href");
   expect(new URL(reportUrl!, page.url()).searchParams.get("report_id")).toBe(firstId);
