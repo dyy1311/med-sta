@@ -4,14 +4,17 @@
 
 > For researchers, analysts, and students: **upload data → state the intent → review the plan → receive results you can explain**.
 
+[![From a table to an analysis report](figures/overview.en.svg)](figures/overview.en.svg)
+
+**Working without a model**　Use the tool builder or a saved template. This path skips automatic model interpretation even when a model is configured. Column type suggestions, chat and follow-up questions are separate model actions.
+
 ## 1. What it is
 
-MedSta is a web tool for working through an analysis. The chain “choose a method → compute → draw → write” is split between a deterministic statistics engine and a language model.
+MedSta brings method selection, computation, charts and review into one workspace.
 
-- The model does two things: it turns your intent into a structured plan (which method, which columns, and why), and it writes a Chinese interpretation of numbers that have already been computed.
-- Host code computes every number. The model does not do the arithmetic, invent a p-value, or decide significance. The same data and the same plan produce the same numbers, whichever model you configure.
-
-The promise is that you can question the wording while the numbers stay reproducible.
+- **You** select the data, check column types, approve the methods and parameters, and decide how to use the results.
+- **The model** can suggest column types, draft a plan, explain results and answer questions. These actions send request content to the configured provider.
+- **The local statistics engine** validates methods, columns and parameters, computes statistics and draws charts. Check interpretations against the source and computed results, especially numbers marked as unverified.
 
 ## 2. Who it is for
 

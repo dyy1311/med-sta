@@ -20,9 +20,11 @@ There are two config samples. The README section “How to fill in the config fi
 - [`.env.example`](../../.env.example) at the repository root, copied to `.env`
 - [`frontend/.env.example`](../../frontend/.env.example), copied to `frontend/.env` only when the API is not `http://localhost:8000`
 
-## Release review
+## Diagrams and release evidence
 
-The [architecture diagrams](../reviews/v0.1.0-architecture.md) and [tool features](../reviews/v0.1.0-tools.csv) describe v0.1.0. The [engineering review](../reviews/v0.1.0-review.md) and [proposed patch plan](../superpowers/plans/2026-12-17-release.md) are in Chinese. Unchecked items are pending.
+- Start with the [project overview](figures/overview.en.svg) for the two analysis paths and the [architecture diagram](figures/architecture.en.svg) for module responsibilities.
+- Read the [0.3.0 report](../reviews/v0.3.0-follow-up.en.md) and [implementation plan](../superpowers/plans/2026-12-18-v030.en.md) for current measurements and limitations.
+- Earlier versions are documented in the [0.2.0 report](../reviews/v0.2.0-follow-up.en.md), [0.1.2 report](../reviews/v0.1.2-follow-up.en.md), and [original review](../reviews/v0.1.0-review.en.md) with its [architecture](../reviews/v0.1.0-architecture.en.md) and [tool inventory](../reviews/v0.1.0-tools.en.csv).
 
 ## Not in this public release
 

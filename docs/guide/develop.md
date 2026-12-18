@@ -4,6 +4,10 @@
 
 这份说明回答两件事：从哪几个文件读起，怎样证明改对了。
 
+[![MedSta 逻辑架构](figures/architecture.svg)](figures/architecture.svg)
+
+箭头表示下层提供的能力。用户操作顺序见[项目说明图](figures/overview.svg)。
+
 ## 三条已经写进代码的规则
 
 1. 模型选择方法和措辞。p 值、区间、显著性和列是否存在由宿主计算或校验。

@@ -1,14 +1,16 @@
 # MedSta
 
-[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.en.md) · [Session and report architecture](docs/reviews/v0.2.0-follow-up.md)
+[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.en.md) · [Architecture](docs/guide/figures/architecture.en.svg)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
-MedSta is a local web app for data analysis. You upload one table and describe the analysis. The model turns that description into a plan you can review. After you confirm the plan, code computes the statistics, tables, and charts. The written interpretation uses only those computed results. The same data and the same plan produce the same numbers.
+MedSta is a local web app for statistical analysis. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
 
 It is for researchers, analysts, and students who already know the data and the statistical ideas, and who want method choice, calculation, charts, and interpretation in one place. One dataset at a time. The work covers description and data checks, group comparisons, categorical data, correlation and regression, time series, survival, missing-value imputation, and cleaning such as deduplication, filtering, and standardization. The full list is the [product guide](docs/guide/product-guide.en.md). The tool names there stay aligned with the tool registry in the code.
 
 The app does not join several datasets into one model, train deep-learning models, connect to an external database, or serve as the primary analysis of a confirmatory trial. A plan can record an estimand. The system does not register the study or freeze the protocol for you. Competing risks and full multiple imputation are listed as planned in the product guide.
+
+[![From a table to an analysis report](docs/guide/figures/overview.en.svg)](docs/guide/figures/overview.en.svg)
 
 ## One analysis
 
@@ -41,7 +43,7 @@ cd frontend && npm ci && cd ..
 cp .env.example .env
 ```
 
-Edit `.env` at the repository root and set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`. They point at any OpenAI-compatible API, such as GLM, DeepSeek, vLLM, or Ollama. The next section says what to type in each field.
+For the manual builder, start the app directly. To enable model features, edit `.env` at the repository root and set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`. They point at any OpenAI-compatible API, such as GLM, DeepSeek, vLLM, or Ollama. The next section says what to type in each field.
 
 ```bash
 python main.py
@@ -53,7 +55,7 @@ Open <http://localhost:5173>. The health check is <http://localhost:8000/health>
 
 In development, run `python main.py` again after you change code. The launcher does not reload code by itself. Backend and frontend output is written to `logs/dev.log`.
 
-Day-to-day work on this repository uses the mamba environment named `Sta`. The virtual environment above installs and starts the same way.
+**Try the sample**　Start a new session and upload the [synthetic CSV](frontend/e2e/fixtures/cohort.csv). In **工具装配** (tool builder), select **描述性统计** (descriptive statistics), check `value` and choose **不出图** (no chart). Add the step and run the chain. The six observations should have a mean of 4.
 
 If the model is not configured, the page still opens and the discussion tells you which settings are missing. Automated tests use a stub model. They do not read `.env` and they do not use the network.
 
@@ -73,7 +75,7 @@ The sample is [`.env.example`](.env.example). Chat and the written interpretatio
 | `LLM_API_KEY` | The key from that service. If a local Ollama install has no key, enter the placeholder string that service expects |
 | `LLM_MODEL` | The model name as shown in that service's console, for example `glm-4-flash` |
 | `LLM_TIMEOUT` | Maximum seconds for one request. Empty means 120. Enter a number |
-| `MEDSTA_INTERPRET` | `1` turns Chinese interpretation on. `0`, `false`, `off`, or `no` turns it off. Tables and charts are still delivered. Empty means on |
+| `MEDSTA_INTERPRET` | `1` enables Chinese interpretation for plans created in chat. `0`, `false`, `off`, or `no` turns it off. Tables and charts are still delivered. Empty means on |
 | `MEDSTA_INTERPRET_MAX_SENTENCES` | Maximum sentences in each step's conclusion. Enter an integer from 1 to 5. Values outside that range become 1 or 5. Empty means 1. A non-number is treated as 1 |
 | `MEDSTA_AUTH_TOKEN` | A single token. In the sample this line is a comment. Delete the leading `#` and replace the value with a long string only you know. HTTP calls then send `X-Auth-Token` or `Authorization: Bearer <token>`, and the WebSocket sends `?token=`. `/health` is not checked. Leaving the line commented leaves this mode off |
 | `MEDSTA_USERS` | Several users, written as `name:password,name:password`. Do not put a comma inside a password. The sample line is a comment. Delete `#` to enable it. When it is set, it takes priority over the single token. Each person sees only their own sessions. Analysis templates are shared in the group. Login tokens are kept in memory, so a restart asks everyone to log in again |
@@ -96,13 +98,19 @@ For development you can also set these on the command line, without a file: `CI_
 
 ## Where data is stored
 
-Uploads, session snapshots, event logs, and charts are written under `backend/data/`. That directory is gitignored. A restart restores sessions from their snapshots and data files. Missing files or an invalid analysis plan cause the affected session to be skipped. Its files remain on disk. Secrets stay in `.env`, which is also gitignored.
+By default, uploads, snapshots, archived reports, event logs, templates and charts are written under `backend/data/`. That directory is gitignored. A restart restores sessions from their snapshots and data files. Missing files or an invalid analysis plan cause the affected session to be skipped. Its files remain on disk. Secrets stay in `.env`, which is also gitignored.
 
 The launcher binds to `0.0.0.0`, so other machines on the same network can connect. Check the firewall when you use it only on your own computer. Set `MEDSTA_AUTH_TOKEN` or `MEDSTA_USERS` before you put it on a LAN or the public internet.
 
 Do not upload clinical data that can identify a person to an instance without access control. MedSta is for exploratory analysis. It does not replace statistical judgment and it is not a medical device.
 
 These materials are not in the repository. They stay on the maintainer's machine: the full textbook, one clinical baseline table, and two methodology compilations. Older commits may still contain copies. This version does not rewrite history.
+
+## Architecture
+
+[![MedSta logical architecture](docs/guide/figures/architecture.en.svg)](docs/guide/figures/architecture.en.svg)
+
+The browser talks to a local FastAPI service. The model can suggest methods and explain results. Python validates each plan and computes the statistics. The manual builder runs without a model. See the [developer guide](docs/guide/develop.en.md) and [0.3.0 measurements](docs/reviews/v0.3.0-follow-up.en.md).
 
 ## Development
 

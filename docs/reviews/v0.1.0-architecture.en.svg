@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 860" width="1140" height="860" role="img" aria-labelledby="title desc">
+  <title id="title">MedSta v0.1.0 runtime architecture</title>
+  <desc id="desc">The browser connects to FastAPI over HTTP and WebSocket. MedSta profiles uploaded tables. The session service handles both chat and manual chains. The host validates each plan and runs the steps in order. Local files support recovery, event replay after disconnection and exports.</desc>
+  <defs>
+    <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M0 0L7 3.5 0 7Z" fill="#446481"/></marker>
+    <style>
+      text{font-family:"Arial","Liberation Sans",sans-serif;fill:#102e42}
+      .head{font-weight:700;font-size:29px}.tag{font-size:15px;fill:#52687b}
+      .lane{font-size:17px;font-weight:700;fill:#39566f}
+      .name{font-size:18px;font-weight:700;text-anchor:middle}
+      .sub{font-size:14px;text-anchor:middle;fill:#415870}
+      .box{fill:#fff;stroke:#b9cedb;stroke-width:1.5}
+      .line{fill:none;stroke:#446481;stroke-width:2;marker-end:url(#tip)}
+      .both{marker-start:url(#tip)}.optional{stroke-dasharray:6 5}
+    </style>
+  </defs>
+  <rect width="1140" height="860" fill="#f8fafc"/>
+  <text x="38" y="50" class="head">MedSta · From data import to results</text>
+  <text x="1102" y="48" class="tag" text-anchor="end">v0.1.0 / fbadf55</text>
+  <rect x="30" y="78" width="1080" height="118" rx="14" fill="#e5effa"/>
+  <rect x="30" y="215" width="1080" height="260" rx="14" fill="#e1f3ef"/>
+  <rect x="30" y="494" width="1080" height="128" rx="14" fill="#e8ecfa"/>
+  <rect x="30" y="641" width="1080" height="128" rx="14" fill="#f7ecd8"/>
+  <g class="lane">
+    <text x="53" y="131">01  Browser</text><text x="53" y="156" class="tag">React</text>
+    <text x="53" y="272">02  Application</text><text x="53" y="297" class="tag">FastAPI</text>
+    <text x="53" y="550">03  Host</text><text x="53" y="575" class="tag">Python</text>
+    <text x="53" y="698">04  Local files</text><text x="53" y="723" class="tag">Disk storage</text>
+  </g>
+  <g class="box">
+    <rect x="210" y="99" width="258" height="76" rx="9"/>
+    <rect x="516" y="99" width="260" height="76" rx="9"/>
+    <rect x="824" y="99" width="260" height="76" rx="9"/>
+    <rect x="210" y="237" width="258" height="83" rx="9"/>
+    <rect x="516" y="237" width="260" height="83" rx="9"/>
+    <rect x="824" y="237" width="260" height="83" rx="9"/>
+    <rect x="210" y="365" width="258" height="87" rx="9"/>
+    <rect x="516" y="365" width="260" height="87" rx="9" stroke="#117865" stroke-width="2.5"/>
+    <rect x="824" y="365" width="260" height="87" rx="9" stroke-dasharray="6 4"/>
+    <rect x="210" y="515" width="258" height="86" rx="9"/>
+    <rect x="516" y="515" width="260" height="86" rx="9"/>
+    <rect x="824" y="515" width="260" height="86" rx="9"/>
+    <rect x="210" y="662" width="258" height="86" rx="9"/>
+    <rect x="516" y="662" width="260" height="86" rx="9"/>
+    <rect x="824" y="662" width="260" height="86" rx="9"/>
+  </g>
+  <g class="name">
+    <text x="339" y="130">Uploads and tool builder</text><text x="646" y="130">App · Chat and review</text><text x="954" y="130">Workspace</text>
+    <text x="339" y="270">REST · Sessions and data</text><text x="646" y="270">WebSocket</text><text x="954" y="270">REST · Exports</text>
+    <text x="339" y="400">SessionManager</text><text x="646" y="400">SessionService</text><text x="954" y="400">Optional model gateway</text>
+    <text x="339" y="550">TriggerFlow</text><text x="646" y="545">PipelineExecutor</text><text x="954" y="550">Statistics registry</text>
+    <text x="339" y="696">Run records</text><text x="646" y="696">Snapshots and events</text><text x="954" y="696">Data and outputs</text>
+  </g>
+  <g class="sub">
+    <text x="339" y="155">Edit columns · Templates · Chains</text><text x="646" y="155">Confirm plan · Progress · Reruns</text><text x="954" y="155">Profiles · Tables · Charts · Reports</text>
+    <text x="339" y="296">Parse · Profile · Tool catalog</text><text x="646" y="296">Dispatch events · Replay in order</text><text x="954" y="296">Single step or full report</text>
+    <text x="339" y="427">Active table · State machine</text><text x="646" y="427">Tasks · Snapshots · Broadcasts</text><text x="954" y="427">Type advice · Plans · Interpretation</text>
+    <text x="339" y="577">Execution and review loop</text><text x="646" y="571">Run steps and pass on tables</text><text x="646" y="590">Handle partial failures</text><text x="954" y="577">Validate · Compute · Plot</text>
+    <text x="339" y="724">LocalRecordStore</text><text x="646" y="724">snapshot.json · events.jsonl</text><text x="954" y="724">Source and derived tables · Charts</text>
+  </g>
+  <g class="line both">
+    <path d="M472 137H512"/><path d="M780 137H820"/>
+    <path d="M339 180V232"/><path d="M646 180V232"/><path d="M954 180V232"/>
+    <path d="M339 325V360"/><path d="M646 325V360"/>
+    <path d="M472 409H512"/><path d="M780 409H820" class="optional"/>
+    <path d="M560 457V483H339V510"/><path d="M472 558H512"/><path d="M780 558H820"/>
+    <path d="M339 606V657"/><path d="M954 606V657"/>
+    <path d="M737 457V479H800V631H646V657"/>
+    <path d="M954 325V342H737V360"/>
+  </g>
+  <text x="40" y="806" class="tag">Solid lines show calls and data access. Dashes mark optional model calls. Manual chains run directly. The host computes the statistics.</text>
+  <text x="40" y="833" class="tag">Recovery reloads tables and saved types. On refresh, the browser loads a snapshot. On reconnect, it requests missing events by sequence number.</text>
+</svg>

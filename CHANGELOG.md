@@ -1,5 +1,17 @@
 # 变更记录 / Changelog
 
+## 0.3.0 · 未发布 / Unreleased
+
+- 工作台按表分页查看报告。刷新时先载入摘要和会话末轮，选择旧轮次时再取明细。缺失归档可重试。旧客户端仍可请求完整历史。
+- 修复中断后立即重跑时新执行句柄丢失、同时追问触发重复答疑的问题。手动工作链与模板执行跳过自动模型解读。
+- 新增中英双语项目说明图和架构图，补齐历史评估和计划的英文版。[复测数据与升级说明](docs/reviews/v0.3.0-follow-up.md)
+
+**English**
+
+- The workspace pages through runs by source table. Refresh loads summaries and the latest report. Selecting an older run fetches its details, with retry on failure. Existing clients retain full history by default.
+- An immediate restart after interruption now preserves the new execution. Overlapping questions cannot start two answers. Manual chains and saved templates skip automatic model interpretation.
+- Added project and architecture diagrams in both languages and English editions of earlier plans and reviews. See [measurements and upgrade notes](docs/reviews/v0.3.0-follow-up.en.md).
+
 ## 0.2.0 · 未发布 / Unreleased
 
 - 每个应用独立管理会话。嵌入调用请将全局 `medsta.session.manager.manager` 改为 `app.state.service.manager`。多个实例应使用不同的数据根目录。

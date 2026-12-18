@@ -1,14 +1,16 @@
 # MedSta
 
-[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [会话与报告架构](docs/reviews/v0.2.0-follow-up.md)
+[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [技术架构](docs/guide/figures/architecture.svg)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
-MedSta 是一个在本机运行的数据分析网页。上传一份表格并说明分析意图后，模型把意图整理成可审阅的方案。你确认方案后，统计量、表格和图形由代码计算；中文解读只根据这些已经算出的结果来写。同一份数据和同一份方案，得到相同的数值。
+MedSta 是一款在本机运行的统计分析工具。上传 CSV 或 Excel 后，你可以自己装配分析步骤，也可以用对话生成方案并逐项确认。Python 程序计算统计量，生成表格和图形。选择对话路径时，还可以根据计算结果生成中文解读。
 
 使用者是懂数据与统计概念，并希望把选择方法、计算、作图和解读放在一次协作里完成的科研人员、分析师和学生。一次处理一份数据集，覆盖描述与质检、组间比较、分类资料、相关与回归、时间序列、生存分析、缺失插补，以及去重、筛选、标准化等清洗。完整名单以 [产品说明](docs/guide/product-guide.md) 为准，其中的工具名与代码里的工具注册表保持一致。
 
 当前不做这些事：把多份数据联结后再建模、训练深度学习模型、接入外部数据库、把结果当作确证性试验的主分析。方案里可以写下估计目标，系统不能替你完成事前注册或方案冻结。竞争风险、完整多重插补等方法尚未实现，产品说明里标为计划中。
+
+[![从一张表到一份分析报告](docs/guide/figures/overview.svg)](docs/guide/figures/overview.svg)
 
 ## 一次分析怎么走完
 
@@ -41,7 +43,7 @@ cd frontend && npm ci && cd ..
 cp .env.example .env
 ```
 
-编辑项目根目录的 `.env`，填入 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`。这三个变量指向任意 OpenAI 兼容接口，例如 GLM、DeepSeek、vLLM 或 Ollama。
+手动装配可以直接启动。若要使用模型功能，编辑项目根目录的 `.env`，填入 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`。这三个变量指向任意 OpenAI 兼容接口，例如 GLM、DeepSeek、vLLM 或 Ollama。
 
 ```bash
 python main.py
@@ -53,7 +55,7 @@ python main.py
 
 开发模式下，改完代码后重新运行 `python main.py` 才会生效。启动器不带代码自动重载。后端和前端的输出写在 `logs/dev.log`。
 
-本仓库日常开发使用名为 `Sta` 的 mamba 环境。上面的虚拟环境可以完成同样的安装和启动。
+**试跑样例**　新建会话并上传[合成样例](frontend/e2e/fixtures/cohort.csv)。在「工具装配」中选择「描述性统计」，勾选 `value`，选择「不出图」，添加到工作链并执行。在统计表中核对 6 个观测值的均值为 4。
 
 模型尚未配置时，页面可以打开，讨论会提示缺少哪几项配置。自动化测试默认使用模拟模型，不读取 `.env`，也不访问网络。
 
@@ -73,7 +75,7 @@ python main.py
 | `LLM_API_KEY` | 该服务发给你的密钥。Ollama 本地没有密钥时，填服务要求的占位字符串 |
 | `LLM_MODEL` | 该服务上的模型名，与控制台里的名字一致，例如 `glm-4-flash` |
 | `LLM_TIMEOUT` | 单次请求最长等待秒数。不填则是 120。填数字 |
-| `MEDSTA_INTERPRET` | `1` 开启中文解读，`0`、`false`、`off`、`no` 关闭。关闭后表格和图形仍会交付。不填则开启 |
+| `MEDSTA_INTERPRET` | `1` 开启对话方案的中文解读，`0`、`false`、`off`、`no` 关闭。关闭后表格和图形仍会交付。不填则开启 |
 | `MEDSTA_INTERPRET_MAX_SENTENCES` | 每步结论最多几句。填 1 到 5 的整数，超出这个范围会收到 1 或 5。不填则是 1。写成非数字时按 1 |
 | `MEDSTA_AUTH_TOKEN` | 单令牌。样例里这一行是注释。要启用就删掉行首的 `#`，等号右边换成一长串只有你知道的字符串。启用后，HTTP 请求带 `X-Auth-Token` 或 `Authorization: Bearer <token>`，WebSocket 带 `?token=`。`/health` 不校验。留着注释就是不启用 |
 | `MEDSTA_USERS` | 多用户。格式是 `用户名:密码,用户名:密码`，逗号分隔，密码里不要写逗号。样例是注释。删掉 `#` 才生效。一旦填写，它优先于单令牌。每人只看到自己的会话，分析模板在组内共享。登录令牌在内存里，重启后要重新登录 |
@@ -96,13 +98,19 @@ Vite 只读 `frontend/` 目录下的 `.env`，不读项目根目录那一份。�
 
 ## 数据放在哪里
 
-上传的文件、会话快照、事件记录和图表写在 `backend/data/`。该目录已在 `.gitignore` 中，不会进入版本库。重启时根据快照和数据文件恢复会话。若数据文件缺失或方案格式错误，程序会跳过该会话，保留原文件。密钥只放在 `.env`，这个文件同样被忽略。
+默认情况下，上传文件、快照、历史报告、事件记录、模板和图表写在 `backend/data/`。该目录已在 `.gitignore` 中，不会进入版本库。重启时根据快照和数据文件恢复会话。若数据文件缺失或方案格式错误，程序会跳过该会话，保留原文件。密钥只放在 `.env`，这个文件同样被忽略。
 
 启动器把服务绑在 `0.0.0.0`，同一网络中的其他机器也能访问。只在自己的电脑上使用时，请确认防火墙。放到局域网或公网之前，先设置 `MEDSTA_AUTH_TOKEN` 或 `MEDSTA_USERS`。
 
 不要把能识别个人的临床数据上传到未加访问控制的实例。MedSta 用于探索性分析，不替代统计专业判断，也不是医疗器械。
 
 仓库里没有这些材料，它们只留在维护者的电脑上：教材全文、一份临床基线表，以及两份方法学整理稿。更早的提交历史里可能仍有副本。这一版没有改写历史。
+
+## 技术架构
+
+[![MedSta 逻辑架构](docs/guide/figures/architecture.svg)](docs/guide/figures/architecture.svg)
+
+浏览器连接本机 FastAPI 服务。模型可建议方法和解释结果，Python 程序校验方案、计算统计量。手动装配可独立运行。实现细节见[开发入口](docs/guide/develop.md)和 [0.3.0 复测记录](docs/reviews/v0.3.0-follow-up.md)。
 
 ## 参与开发
 

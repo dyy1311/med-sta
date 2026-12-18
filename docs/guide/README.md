@@ -20,9 +20,11 @@
 - 项目根目录 [`.env.example`](../../.env.example) → 复制为 `.env`
 - [`frontend/.env.example`](../../frontend/.env.example) → 只在后端地址不是 `http://localhost:8000` 时复制为 `frontend/.env`
 
-## 发布分支审查资料
+## 图解与发布记录
 
-[运行架构图](../reviews/v0.1.0-architecture.md)和[工具特征表](../reviews/v0.1.0-tools.csv)对应 v0.1.0。查看[代码与测试审查报告](../reviews/v0.1.0-review.md)了解证据和局限。[下一版整改计划](../superpowers/plans/2026-12-17-release.md)中的未勾选项仍待实施。
+- 从[项目说明图](figures/overview.svg)了解两条分析路径，从[技术架构图](figures/architecture.svg)了解模块职责。
+- 查阅 [0.3.0 复核报告](../reviews/v0.3.0-follow-up.md)和[实施计划](../superpowers/plans/2026-12-18-v030.md)，了解当前测量结果和使用边界。
+- 历史资料包括 [0.2.0 复核](../reviews/v0.2.0-follow-up.md)、[0.1.2 复核](../reviews/v0.1.2-follow-up.md)、[原始审查](../reviews/v0.1.0-review.md)及其[架构图](../reviews/v0.1.0-architecture.md)和[工具特征表](../reviews/v0.1.0-tools.csv)。
 
 ## 不在这个公开发布里的材料
 

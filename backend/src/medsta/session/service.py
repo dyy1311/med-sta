@@ -583,8 +583,9 @@ class SessionService:
 
     async def wait_idle(self, session_id: str) -> None:
         """等待该会话的后台任务（生成 / 答疑 / 解释）结束（测试与关停时使用）。"""
-        tasks = [self._runs.task(session_id), self._interpret_tasks.get(session_id)]
-        for task in tasks:
+        # 解读任务由计算结束时派生，等计算结束后才能查到。
+        for lookup in (self._runs.task, self._interpret_tasks.get):
+            task = lookup(session_id)
             if task is None:
                 continue
             try:
@@ -1113,7 +1114,7 @@ class SessionService:
                 self.manager.transition(session_id, SessionStatus.DISCUSSING)
             session.plan = plan
             self._remember_plan(session_id, session, plan, "手动装配工作链")
-            await self._execute_plan(session_id, send)
+            await self._execute_plan(session_id, send, interpret=False)
         finally:
             self._runs.release(session_id, token)
 
@@ -1163,7 +1164,7 @@ class SessionService:
 
         return on_step_result
 
-    async def _execute_plan(self, session_id: str, send: SendFn) -> None:
+    async def _execute_plan(self, session_id: str, send: SendFn, *, interpret: bool = True) -> None:
         logger.debug("flow _execute_plan enter %s", session_id[:8])
         session = self.manager.get(session_id)
         assert session is not None and session.data is not None, "执行前置条件缺失"
@@ -1187,7 +1188,8 @@ class SessionService:
             # 后台驱动执行：WS 收包循环在计算期间保持可用（P1），
             # 审阅请求 / 失败错误 / 补图建议均经事件流异步下发
             self._runs.start(
-                session_id, self._execution_task(session_id, session.active_dataset_id, plan, workflow, execution, send)
+                session_id,
+                self._execution_task(session_id, session.active_dataset_id, plan, workflow, execution, send, interpret)
             )
         except ToolValidationError as exc:
             await self._teardown_workflow(session_id, reason="plan validation failed")
@@ -1219,7 +1221,7 @@ class SessionService:
 
     async def _execution_task(
         self, session_id: str, dataset_id: str | None, plan: AnalysisPlan,
-        workflow: AnalysisWorkflow, execution: Any, send: SendFn,
+        workflow: AnalysisWorkflow, execution: Any, send: SendFn, interpret: bool,
     ) -> None:
         """后台驱动执行至审阅等待：启动 → 审阅 → 报告 / 解读 / 补图建议下发。"""
         try:
@@ -1240,7 +1242,8 @@ class SessionService:
             logger.debug("flow review ready %s", session_id[:8])
             await send({"type": "review_request", "report": report})
             await self._register_imputed_datasets(session_id, report, send)
-            self._start_interpretation(session_id, report, send)
+            if interpret:
+                self._start_interpretation(session_id, report, send)
             suggestions = []
             for index, plan_step in enumerate(plan.steps):
                 step_report = report["steps"][index]

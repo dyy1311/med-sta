@@ -104,3 +104,22 @@ def test_release_versions_match(app) -> None:
     assert app.openapi()["info"]["version"] == version
     assert package["version"] == lock["version"] == lock["packages"][""]["version"] == version
     assert re.search(rf"^## {re.escape(version)}(?:\s|$)", _read(REPO_ROOT / "CHANGELOG.md"), re.MULTILINE)
+
+
+def test_bilingual_public_documents_and_diagrams():
+    from xml.etree import ElementTree
+
+    for path in (*PUBLISHED, REPO_ROOT / "spec/templates/spec-template.md"):
+        if path.name == "CHANGELOG.md" or path.name.endswith(".en.md"):
+            continue
+        english = path.with_suffix(".en.md")
+        assert english.is_file(), path
+        assert english.name in _read(path)
+        assert path.name in _read(english)
+    for name in ("architecture", "overview"):
+        for lang in ("", ".en"):
+            path = REPO_ROOT / f"docs/guide/figures/{name}{lang}.svg"
+            svg = ElementTree.parse(path).getroot()
+            assert svg.findtext("{*}title") and svg.findtext("{*}desc")
+            assert len(svg.findall(".//{*}text")) >= 10
+            assert path.name in _read(REPO_ROOT / f"README{lang}.md")

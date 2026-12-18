@@ -4,6 +4,10 @@
 
 This page answers two questions: which files to read first, and how to show that a change is right.
 
+[![MedSta logical architecture](figures/architecture.en.svg)](figures/architecture.en.svg)
+
+The arrows show which capabilities support each layer. For a step-by-step user journey, see the [project overview](figures/overview.en.svg).
+
 ## Three rules already in the code
 
 1. The model chooses methods and wording. The host computes or checks p-values, intervals, significance, and whether a column exists.

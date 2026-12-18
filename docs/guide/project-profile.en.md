@@ -6,11 +6,13 @@ For someone opening the repository for the first time: what the product is, what
 
 ## Position
 
-A local web app. You upload one table and describe the analysis. The model writes a plan you can review, and it writes a Chinese interpretation after the numbers exist. Host code computes the statistics, tables, and charts. The same data and the same plan produce the same numbers.
+A local web app. You upload one table and describe the analysis. The model writes a plan you can review, and it writes a Chinese interpretation after the numbers exist. Host code computes the statistics, tables, and charts. Model features are optional.
 
 ## Who uses it
 
 Researchers, analysts, and students who know the data and the statistical ideas, and who want method choice, calculation, charts, and interpretation in one collaboration.
+
+[Project overview](figures/overview.en.svg) · [Architecture](figures/architecture.en.svg)
 
 ## One analysis
 
@@ -30,7 +32,7 @@ The tool builder is the other path: you chain cleaning and analysis, the host ch
 |---|---|
 | Where the model comes from | `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in the root `.env`. Any OpenAI-compatible API. The README says how to fill them |
 | Who computes the numbers | The tool registry in `backend/src/medsta/stats/registry.py`. Tool names in the [product guide](./product-guide.en.md) stay identical to that registry |
-| Where a session lives | Snapshots, events, and charts under `backend/data/`. A restart can restore them. The directory is not in Git |
+| Where a session lives | Snapshots, archives, events and charts under `backend/data/`. Restart restores the index. Selecting a run loads the details. The directory is not in Git |
 | Who can see a session | With no auth settings, the machine is anonymous. `MEDSTA_AUTH_TOKEN` is one shared token. `MEDSTA_USERS` isolates sessions per person and shares analysis templates in the group |
 | How the page reaches the API | In development, Vite proxies to `MEDSTA_API`, default `http://localhost:8000` |
 

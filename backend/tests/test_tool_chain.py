@@ -137,3 +137,26 @@ async def test_run_chain_rejected_while_busy(service_env) -> None:
     await service.handle(session_id, {"type": "run_chain", "steps": _chain_steps()}, send)
 
     assert any(m.get("code") == "SESSION_BUSY" for m in sent)
+
+
+async def test_manual_chain_skips_configured_interpreter(service_env):
+    from unittest.mock import Mock
+
+    from medsta.config import InterpretConfig
+
+    service, sid = service_env
+    interpreter = Mock()
+    interpreter.interpret.return_value = None
+    service.set_interpret_agent(interpreter, InterpretConfig(enabled=True))
+    frames = []
+
+    async def send(frame):
+        frames.append(frame)
+
+    await service.handle(sid, {"type": "run_chain", "steps": [
+        {"method": "describe", "target_columns": ["value"], "chart_type": "none"},
+    ]}, send)
+    await service.wait_idle(sid)
+    assert any(frame["type"] == "review_request" for frame in frames)
+    await service.wait_idle(sid)  # 后台计算结束后再等待由它派生的解读任务
+    interpreter.interpret.assert_not_called()

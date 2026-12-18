@@ -1,5 +1,7 @@
 # NNN - <功能名>
 
+[English template](../templates/spec-template.en.md)
+
 > 状态：draft / designing / implementing / done / archived
 > 创建：YYYY-MM-DD ｜ 敲定：YYYY-MM-DD ｜ 完成：YYYY-MM-DD
 > （废弃时在此注明原因与日期）

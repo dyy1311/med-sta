@@ -1,6 +1,6 @@
 # Contributing to MedSta
 
-[中文](CONTRIBUTING.md) · [Architecture diagram](docs/reviews/v0.1.0-architecture.md) · [Report flow](docs/reviews/v0.1.2-follow-up.md) · [Code guide](docs/guide/develop.en.md) · [Report history](docs/reviews/v0.2.0-follow-up.md)
+[中文](CONTRIBUTING.md) · [Architecture diagram](docs/guide/figures/architecture.en.svg) · [Report flow](docs/reviews/v0.1.2-follow-up.en.md) · [Code guide](docs/guide/develop.en.md) · [Report history](docs/reviews/v0.2.0-follow-up.en.md)
 
 ## Run the checks locally
 
@@ -26,3 +26,7 @@ The [developer guide](docs/guide/develop.en.md) explains how to change ports. Fo
 1. Describe the steps, expected behavior and actual result. Use a minimal synthetic table. Keep real records, secrets, session directories and logs out of submissions.
 2. Follow the [spec workflow](docs/guide/spec.en.md) for features. For fixes, write a failing regression test first. Register new statistical tools and update both product guides.
 3. Describe the scope, verification commands, untested cases and compatibility with existing data. Include lockfile changes for frontend dependency updates. For a release, synchronize the Python package, OpenAPI, frontend package and root lockfile versions, then update the [changelog](CHANGELOG.md).
+
+## Documentation changes
+
+Update both READMEs and the relevant Chinese and English guides with behavior changes. Keep the [overview](docs/guide/figures/overview.en.svg) and architecture diagrams editable as SVG. Open both languages at the width used in the README, then check labels, arrow direction and links.
