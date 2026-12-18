@@ -91,7 +91,16 @@ def test_missing_archive_and_legacy_index(populated, data_root):
 def test_replay_omits_old_table_payloads(client, populated):
     sid, _, _ = populated
     log = client.app.state.service.event_log
-    step = {"method": "describe", "title": "first", "result": {"mean": 5}, "table": {"rows": [5]}}
+    notes = {
+        "multiplicity_warning": "Use adjusted_p",
+        "method_note": "Method reference",
+        "strategy": {"steps": ["Compare groups"], "final_method": "Dunn"},
+        "chart_error": "No chart",
+    }
+    step = {
+        "method": "describe", "title": "first",
+        "result": {**notes, "mean": 5, "pairwise": {"rows": [5]}}, "table": {"rows": [5]},
+    }
     log.commit(sid, {"type": "step_result", "step": step})
     for rid in ("r1", "latest"):
         log.commit(sid, {"type": "review_request", "report": {"report_id": rid, "steps": [step]}})
@@ -100,5 +109,6 @@ def test_replay_omits_old_table_payloads(client, populated):
         step_event, old, latest = [ws.receive_json() for _ in range(3)]
         assert "table" not in step_event["step"]
         assert "table" not in old["report"]["steps"][0] and old["summary_only"]
+        assert old["report"]["steps"][0]["result"] == notes
         assert latest["report"]["steps"] == [step]
     assert log.read_after(sid, 0)[0]["step"] == step

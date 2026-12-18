@@ -66,7 +66,7 @@ The default `GET /sessions/{sid}/workspace` returns the latest `report` and all 
 1. Append `?history=compact`. The response keeps the latest report, empties `previous_reports` and adds `report_pages` keyed by dataset ID. Each page includes up to ten recent summaries, oldest first, excluding the session’s latest run. The empty key holds legacy reports with unknown sources.
 2. When `next_before` is present, call `GET /sessions/{sid}/reports?dataset_id={id}&before={next_before}&limit=10`. Prepend the returned items. The cursor excludes the named report and stays stable across new runs. Valid limits are 1 to 50. Use an empty dataset ID for unknown sources.
 3. Fetch `GET /sessions/{sid}/reports/{report_id}` to open a run. An unavailable file or expired cursor returns 404. Refresh the index and check the archive. Exports keep their existing URLs.
-4. On full WebSocket replay, send `{"type":"resume","last_seq":0,"history":"compact"}`. Archived review cards skip table and result payloads. Incremental replay stays complete. Merge workspace events newer than `profile_seq`.
+4. On full WebSocket replay, send `{"type":"resume","last_seq":0,"history":"compact"}`. Archived review events include `summary_only: true`. Steps omit tables and computed values. The `result` object retains `multiplicity_warning`, `method_note`, `strategy` and `chart_error` when present. Incremental replay stays complete. Merge workspace events newer than `profile_seq`.
 
 Older snapshots rebuild the index once per startup until the next save. New snapshots store short summaries. The files in `reports/` remain necessary for details and exports. Run `python scripts/benchmark_history.py` from the project root with the backend installed.
 

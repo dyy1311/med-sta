@@ -560,3 +560,20 @@ async def test_answer_reserves_slot_before_first_progress(service_env) -> None:
     await service.handle(sid, question, overlapping)
     await service.wait_idle(sid)
     assert [m.get("code") for m in other] == ["SESSION_BUSY"]
+
+
+async def test_interrupt_before_answer_starts_releases_slot(service_env) -> None:
+    service, sid, _ = service_env
+    service.set_agent(DiscussionAgent(gateway=FakeGateway()))
+    service.set_interpret_agent(FlakyInterpretAgent())
+    sent, send = _collector()
+    await _reach_review_request(service, sid, send)
+    await service.handle(sid, {"type": "review", "decision": "accept"}, send)
+
+    async def interrupt(message):
+        if message.get("stage") == "answering":
+            await service.handle(sid, {"type": "interrupt"}, send)
+
+    await service.handle(sid, {"type": "chat", "content": "这个结果说明什么"}, interrupt)
+    assert sent[-1]["type"] == "interrupted"
+    assert not service._runs.busy(sid)

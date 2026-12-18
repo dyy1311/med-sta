@@ -1468,7 +1468,7 @@ class SessionService:
                 ).to_event()
             )
             return
-        token = self._runs.reserve(session_id)
+        token = self._runs.reserve(session_id, cancellable=True)
         try:
             await self._record(session_id, "user_message", {"content": question})
             await send({"type": "progress", "stage": "answering", "message": "正在结合交付结果回答…"})

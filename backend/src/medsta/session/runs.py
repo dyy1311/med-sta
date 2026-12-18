@@ -3,9 +3,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
+from dataclasses import dataclass
 from typing import Any
 
 from medsta.pipeline.workflow import AnalysisWorkflow
+
+
+@dataclass(frozen=True, eq=False)
+class _Claim:
+    cancellable: bool
 
 
 class SessionRuns:
@@ -13,7 +19,7 @@ class SessionRuns:
 
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task] = {}
-        self._claims: dict[str, object] = {}
+        self._claims: dict[str, _Claim] = {}
         self._active: dict[str, tuple[AnalysisWorkflow, Any]] = {}
 
     def task(self, sid: str) -> asyncio.Task | None:
@@ -23,12 +29,12 @@ class SessionRuns:
         task = self.task(sid)
         return sid in self._claims or (task is not None and not task.done())
 
-    def reserve(self, sid: str) -> object:
-        token = object()
+    def reserve(self, sid: str, *, cancellable: bool = False) -> _Claim:
+        token = _Claim(cancellable)
         self._claims[sid] = token
         return token
 
-    def release(self, sid: str, token: object) -> bool:
+    def release(self, sid: str, token: _Claim) -> bool:
         if self._claims.get(sid) is not token:
             return False
         del self._claims[sid]
@@ -44,7 +50,10 @@ class SessionRuns:
             self._tasks.pop(sid, None)
 
     def cancel(self, sid: str) -> None:
-        self._claims.pop(sid, None)
+        # 答疑启动前可以撤销。补绘、重试等前台操作仍可能回写，只能由调用方释放。
+        claim = self._claims.get(sid)
+        if claim is not None and claim.cancellable:
+            self.release(sid, claim)
         task = self._tasks.pop(sid, None)
         if task is not None and not task.done():
             task.cancel()

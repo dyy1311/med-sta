@@ -15,6 +15,7 @@ import os
 import pathlib
 
 EVENT_LOG_MAX_LINES = 2000  # 轮转：超过该行数时保留尾部一半
+_REVIEW_FIELDS = ("multiplicity_warning", "strategy", "method_note", "chart_error")
 
 
 class EventLog:
@@ -90,7 +91,7 @@ class EventLog:
     def read_after(
         self, session_id: str, last_seq: int, *, compact: bool = False, latest_id: str | None = None
     ) -> list[dict]:
-        """按原序号回放。精简模式仅保留历史审阅卡所需的标题、状态和图表引用。"""
+        """按原序号回放。历史审阅卡保留方法依据和提醒，省略明细数据。"""
         frames: list[dict] = []
         pending: list[dict] = []
         try:
@@ -112,7 +113,9 @@ class EventLog:
                                 for step in [*pending, *report.get("steps", [])]:
                                     if isinstance(step, dict):
                                         step.pop("table", None)
-                                        step.pop("result", None)
+                                        result = step.pop("result", None)
+                                        if isinstance(result, dict):
+                                            step["result"] = {k: result[k] for k in _REVIEW_FIELDS if k in result}
                                 frame["summary_only"] = True
                             pending.clear()
                     frames.append(frame)

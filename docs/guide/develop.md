@@ -66,7 +66,7 @@ MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash s
 1. 加上 `?history=compact`。返回值保留最新报告，将 `previous_reports` 置空，并按数据集编号返回 `report_pages`。每表最多返回最近十轮的摘要，按从早到晚排列，排除会话最新轮。空键存放来源未知的旧报告。
 2. 若有 `next_before`，请求 `GET /sessions/{sid}/reports?dataset_id={id}&before={next_before}&limit=10`。将返回的条目放到现有列表前面。游标排除指定轮次，新增报告时保持稳定。每页允许 1 至 50 条。旧报告来源未知时传空的数据集编号。
 3. 用 `GET /sessions/{sid}/reports/{report_id}` 读取选中轮次。归档不可用或游标失效时返回 404，请刷新索引并检查文件。导出地址保持不变。
-4. WebSocket 全量回放可发送 `{"type":"resume","last_seq":0,"history":"compact"}`。旧审阅卡省略表格和结果正文，增量回放仍保持完整。工作区只合并晚于 `profile_seq` 的事件。
+4. WebSocket 全量回放可发送 `{"type":"resume","last_seq":0,"history":"compact"}`。历史审阅事件带有 `summary_only: true`。步骤省略表格和计算明细，`result` 保留已有的 `multiplicity_warning`、`method_note`、`strategy` 和 `chart_error`。增量回放仍保持完整。工作区只合并晚于 `profile_seq` 的事件。
 
 旧快照在下一次保存前每次启动都需要重建索引。新快照保存简短摘要。读取和导出明细仍依赖 `reports/` 中的文件。安装后端后，可在项目根运行 `python scripts/benchmark_history.py` 复测。
 

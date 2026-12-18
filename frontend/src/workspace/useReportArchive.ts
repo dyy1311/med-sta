@@ -20,6 +20,11 @@ export function useReportArchive(
   const id = selectedLive ? undefined : selected;
   const detail = loaded && loaded.source === initial && loaded.id === id ? loaded : undefined;
 
+  // 轮次仅属于当前表。另一表翻页后，原表的扩展页可能已被替换。
+  useEffect(() => {
+    setChoice(undefined);
+  }, [sid, datasetId]);
+
   useEffect(() => {
     if (!initial || !id) return;
     const controller = new AbortController();

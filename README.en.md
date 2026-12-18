@@ -23,7 +23,7 @@ The app does not join several datasets into one model, train deep-learning model
 
 You can also build the chain yourself in the tool builder: cleaning steps and analysis steps, checked and then run without calling the model. The chain can be saved as a template.
 
-**Reopen a previous run**　Choose the source table in the workspace. After a refresh, use **报告轮次** to load a saved result or **加载更早轮次** to see older runs. The [product guide](docs/guide/product-guide.en.md) explains downloads and recovery.
+**Reopen a previous run**　Choose the source table in the workspace. After a refresh, use **报告轮次** to load a saved result or **加载更早轮次** to see older runs. Switching tables selects the latest run on that table. Check the selection before exporting. The [product guide](docs/guide/product-guide.en.md) explains downloads and recovery.
 
 ## Run it locally
 

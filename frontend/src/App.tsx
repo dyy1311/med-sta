@@ -548,6 +548,7 @@ export default function App() {
         break;
       }
       case "review_request": {
+        const review = event.summary_only ? { ...event.report, summaryOnly: true } : event.report;
         const replaySeq = (event as unknown as { seq?: number }).seq;
         const clearedAt = outputsClearedSeqRef.current[ownerSid] ?? 0;
         const skipWorkspace =
@@ -601,7 +602,7 @@ export default function App() {
                 ...item,
                 seq: replaySeq ?? item.seq,
                 report: {
-                  ...event.report,
+                  ...review,
                   interpretation: event.report.interpretation ?? item.report.interpretation,
                 },
               };
@@ -610,7 +611,7 @@ export default function App() {
           });
           emit({ role: "system", kind: "notice", content: "补绘图完成，报告已更新。" });
         } else {
-          emit({ role: "system", kind: "review", report: event.report, delivered: false, seq: replaySeq });
+          emit({ role: "system", kind: "review", report: review, delivered: false, seq: replaySeq });
         }
         if (isActive) forceRender((n) => n + 1);
         break;

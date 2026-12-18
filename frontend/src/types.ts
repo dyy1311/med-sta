@@ -147,6 +147,7 @@ export interface ExecutionReport {
   /** 工作区内的恢复标记，供快照与回放合并使用。 */
   eventSeq?: number;
   archived?: boolean;
+  summaryOnly?: boolean;
   dataset_id?: string;
   report_id?: string;
   steps: ReportStep[];

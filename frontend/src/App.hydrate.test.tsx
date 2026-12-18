@@ -470,18 +470,36 @@ it("来源未知的旧多表归档单列，不进入任何表的报告轮次", a
   expect(screen.getByRole("link", { name: "CSV" }).getAttribute("href")).toContain("report_id=legacy");
 });
 
+it("精简回放保留旧轮次的检验提醒，并引导用户在工作区查看数据", async () => {
+  setupHistory([]);
+  render(<App />);
+  await screen.findByLabelText("报告轮次");
+  act(() => FakeWebSocket.latest().emit({
+    type: "review_request", seq: 2, summary_only: true,
+    report: {
+      report_id: "old", dataset_id: "d1",
+      steps: [{ ...REPORT.steps[0], result: { multiplicity_warning: "请使用校正值" } }],
+    },
+  }));
+  expect(screen.queryByText("原始 JSON")).toBeNull();
+  expect(screen.getByText(/在工作区选择对应轮次/)).toBeInTheDocument();
+  expect(screen.getByText("请使用校正值")).toBeInTheDocument();
+});
+
 const compactPage = {
   items: [{ report_id: "old", dataset_id: "d1", title: "上轮描述" }], total: 2, next_before: "old",
 };
 
-function setupHistory(routes: Parameters<typeof mockFetch>[0]) {
+function setupHistory(
+  routes: Parameters<typeof mockFetch>[0], pages: Record<string, typeof compactPage> = {},
+) {
   const session = { session_id: "s1", dataset_id: "d1", name: "one.csv", status: "delivered" };
   const snapshot = snapshotOf("s1", "d1", "one.csv", { ...REPORT_WITH_ID, dataset_id: "d1" });
   snapshot.datasets.push({ ...snapshot.datasets[0], dataset_id: "d2", name: "second.csv", active: false });
   return mockFetch([
     { path: "/sessions", respond: () => jsonResponse({ sessions: [session] }) },
     { path: "/sessions/s1/workspace", respond: () => jsonResponse({
-      ...snapshot, profile_seq: 10, previous_reports: [], report_pages: { d1: compactPage },
+      ...snapshot, profile_seq: 10, previous_reports: [], report_pages: { d1: compactPage, ...pages },
     }) },
     { path: "/capabilities", respond: () => jsonResponse({ tools: [], charts: [], planned: [] }) },
     { path: "/templates", respond: () => jsonResponse({ templates: [] }) },
@@ -514,6 +532,35 @@ it("精简快照按表翻页，按需载入一轮，失败可重试", async () =
   expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=first");
   fireEvent.change(rounds, { target: { value: "r1" } });
   expect(screen.getByText("统计表交付（1）")).toBeInTheDocument();
+});
+
+it("在另一张表翻页后返回原表，显示和导出都回到最新轮次", async () => {
+  setupHistory([
+    { path: "/sessions/s1/reports", respond: (_, url) => {
+      const dataset_id = new URL(url, location.origin).searchParams.get("dataset_id");
+      return jsonResponse({
+        items: [{ report_id: dataset_id + "-first", dataset_id, title: dataset_id + " 首轮" }],
+        total: 2, next_before: null,
+      });
+    } },
+    { path: "/sessions/s1/reports/d1-first", respond: () =>
+      jsonResponse({ ...REPORT, report_id: "d1-first", dataset_id: "d1" }) },
+    { path: "/sessions/s1/reports/d2-last", respond: () =>
+      jsonResponse({ ...REPORT, report_id: "d2-last", dataset_id: "d2" }) },
+  ], { d2: {
+    items: [{ report_id: "d2-last", dataset_id: "d2", title: "第二张表" }], total: 2, next_before: "d2-last",
+  } });
+  render(<App />);
+  fireEvent.click(await screen.findByText("加载更早轮次"));
+  await screen.findByRole("option", { name: /d1 首轮/ });
+  fireEvent.change(screen.getByLabelText("报告轮次"), { target: { value: "d1-first" } });
+  await screen.findByText("统计表交付（2）");
+  fireEvent.click(screen.getByText("second.csv"));
+  fireEvent.click(screen.getByText("加载更早轮次"));
+  await screen.findByRole("option", { name: /d2 首轮/ });
+  fireEvent.click(screen.getByText("one.csv", { selector: "button" }));
+  expect(screen.getByLabelText("报告轮次")).toHaveValue("r1");
+  expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
 });
 
 it.each(["切表", "清空"])("历史明细晚于%s时不能重新挂回", async (action) => {

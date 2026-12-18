@@ -151,23 +151,30 @@ export default function ReviewCard({
             {typeof step.result?.method_note === "string" && step.result.method_note.trim() ? (
               <MethodNote note={step.result.method_note} />
             ) : null}
-            {/* 结果数据以表格呈现（用户硬要求）；原始 JSON 仅作折叠后备 */}
-            <details className="mt-1.5" open={!step.table?.rows?.length}>
-              <summary className="cursor-pointer text-[11px] text-ink-muted">结果数据</summary>
-              <div className="mt-1.5">
-                <ResultTable result={step.result} compact />
-              </div>
-              <details className="mt-1.5">
-                <summary className="cursor-pointer text-[11px] text-ink-faint">原始 JSON</summary>
-                <pre className="mt-1 max-h-40 overflow-auto rounded bg-primary-dark/95 p-2 text-[11px] text-primary-cyan">
-                  {JSON.stringify(step.result, null, 2)}
-                </pre>
+            {!report.summaryOnly && (
+              <details className="mt-1.5" open={!step.table?.rows?.length}>
+                <summary className="cursor-pointer text-[11px] text-ink-muted">结果数据</summary>
+                <div className="mt-1.5">
+                  <ResultTable result={step.result} compact />
+                </div>
+                <details className="mt-1.5">
+                  <summary className="cursor-pointer text-[11px] text-ink-faint">原始 JSON</summary>
+                  <pre className="mt-1 max-h-40 overflow-auto rounded bg-primary-dark/95 p-2 text-[11px] text-primary-cyan">
+                    {JSON.stringify(step.result, null, 2)}
+                  </pre>
+                </details>
               </details>
-            </details>
+            )}
           </li>
           );
         })}
       </ol>
+
+      {report.summaryOnly && !chartsCleared && (
+        <button type="button" onClick={onGoWorkspace} className="mb-2 text-xs text-primary underline">
+          在工作区选择对应轮次，查看完整结果
+        </button>
+      )}
 
       {unverified.length > 0 && (
         <p className="mb-2 text-[11px] leading-relaxed text-warn">
