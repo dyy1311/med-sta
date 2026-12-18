@@ -8,6 +8,8 @@ MedSta is a local web application for researchers, analysts and students explori
 
 ## Two ways to run an analysis
 
+[Offline and model-assisted setup](../../README.en.md#choose-a-mode) · [Step-by-step example](product-guide.en.md#4-try-both-modes)
+
 1. **Tool builder**　Confirm the column types. Select cleaning and analysis steps or open a saved template. Run the validated chain locally without a model.
 2. **Chat**　Describe the question and review the proposed methods, columns and parameters. Confirm the plan to start computation. A configured model can interpret the results in Chinese and answer follow-up questions.
 

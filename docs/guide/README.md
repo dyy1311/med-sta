@@ -4,6 +4,7 @@
 
 ## 开始使用
 
+- [对比离线与模型辅助模式](../../README.md#选择使用模式)，按[两种模式实操](product-guide.md#4-两种模式实操)核对示例结果。
 - 按[安装指南](../../README.md)启动 MedSta，在「工具装配」中试用[六行样例数据](../../frontend/e2e/fixtures/cohort.csv)。这个示例无需模型。
 - [产品说明](product-guide.md)介绍方法选择、结果核对与报告导出。[项目概览](project-profile.md)介绍数据存储和适用范围。
 - [项目说明图](figures/overview.svg)展示对话分析与手动装配两种使用方式。

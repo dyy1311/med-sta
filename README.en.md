@@ -12,24 +12,27 @@ MedSta supports exploratory analysis. It does not join tables for modeling, trai
 
 [![From a table to an analysis report](docs/guide/figures/overview.en.svg)](docs/guide/figures/overview.en.svg)
 
-## Analysis workflow
+## Choose a mode
 
-1. Upload a CSV or Excel file. One file is at most 50MB. The default row limit is 200000, changed with `MEDSTA_MAX_ROWS`. If the session already has data, you choose whether the new file joins the current workspace or starts a new session.
-2. Check the type of each column. You can ask for type suggestions and accept them one column at a time or all at once.
-3. Describe the analysis in chat. The model writes a plan: method, columns, and reason. The program checks the plan against the registered tools and rejects an unknown method or an illegal parameter.
-4. Confirm the plan, the charts, and the significance level.
-5. The statistics program runs step by step. The workspace shows tables, charts, and a Chinese interpretation. If one step fails, that step's result is kept. You can change its parameters and run it again, or ask the model to rewrite only that step.
-6. After delivery you can ask questions about the results, or send a revision and return to the discussion.
+One installation supports both modes. Start offline and add a model later without reinstalling MedSta. Both modes use the same local Python statistics engine.
 
-You can also build the chain yourself in the tool builder: cleaning steps and analysis steps, checked and then run without calling the model. The chain can be saved as a template.
+| Task | Offline · no model | Model-assisted |
+|---|---|---|
+| Import CSV or Excel, check data quality, clean and impute | Available | Available |
+| Choose column types and methods | Choose manually | Choose manually or review model suggestions |
+| Build a workflow and reuse saved templates | Available | Available |
+| Match a built-in template to your columns | Local rules | Model suggestions with a rule-based fallback |
+| Compute statistics, draw charts and reopen saved runs | Available | Available |
+| Export Word, PDF or Markdown reports | Available | Available |
+| Draft a plan in chat, generate a Chinese interpretation or ask follow-up questions | Unavailable | Requires a reachable model service |
 
-**Reopen a previous run**　Choose the source table in the workspace. After a refresh, use **报告轮次** to load a saved result or **加载更早轮次** to see older runs. Switching tables selects the latest run on that table. Check the selection before exporting. The [product guide](docs/guide/product-guide.en.md) explains downloads and recovery.
+[Try both modes with the same six-row CSV](docs/guide/product-guide.en.md#4-try-both-modes).
 
 ## Run it locally
 
 You need Python 3.10 or newer (continuous integration uses 3.12) and Node.js 22.
 
-The commands below use Bash. On Windows, run them in WSL.
+The commands below use Bash. On Windows, run them in WSL. Downloading the project and installing Python and Node.js dependencies normally requires internet access. Once installed, the offline workflow runs without internet access.
 
 ```bash
 git clone https://github.com/dyy1311/med-sta.git
@@ -41,24 +44,32 @@ source .venv/bin/activate
 python -m pip install -e "./backend"
 cd frontend && npm ci && cd ..
 
-cp .env.example .env
+cp -n .env.example .env
 ```
 
-The sample leaves the model key blank. You can start the tool builder immediately. To enable model features, edit `.env` at the repository root and set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`. They point at any OpenAI-compatible API, such as GLM, DeepSeek, vLLM, or Ollama. The next section says what to type in each field.
+### A. Start offline
+
+The sample leaves `LLM_API_KEY` empty. To disable the model for this launch even if you have configured one before, run the following command from the repository root with the virtual environment active.
 
 ```bash
-python main.py
+LLM_BASE_URL='' LLM_API_KEY='' LLM_MODEL='' python main.py --prod
 ```
 
-Open <http://127.0.0.1:5173>. The health check is <http://127.0.0.1:8000/health> and returns `{"status":"ok"}` when the service is up.
+Open <http://127.0.0.1:8000> after the local build. Upload the [sample CSV](frontend/e2e/fixtures/cohort.csv) and open **工具装配** (tool builder). No API key or model download is needed. For a persistent setup, leave the three values blank in `.env` and remove any corresponding shell variables.
 
-`python main.py --prod` builds the frontend and then serves both the page and the API on port 8000. Open <http://127.0.0.1:8000> after the build finishes.
+### B. Start with a model
 
-Vite reloads frontend changes during development. Restart `python main.py` after editing backend code or environment variables. Backend and frontend output is written to `logs/dev.log`.
+In the root `.env`, set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` for your OpenAI-compatible service. See [Configuration](#configuration) for the values. Start the service if you host it yourself, then run MedSta.
 
-**Try the sample**　Start a new session and upload the [synthetic CSV](frontend/e2e/fixtures/cohort.csv). In **工具装配** (tool builder), select **描述性统计** (descriptive statistics), check `value` and choose **不出图** (no chart). Add the step and run the chain. The six observations should have a mean of 4.
+```bash
+python main.py --prod
+```
 
-If the model is not configured, the page still opens and the discussion tells you which settings are missing. Automated tests use a simulated model by default.
+Open <http://127.0.0.1:8000>, upload the sample and ask “Describe the value column without drawing a chart.” Review the proposed steps before running them. A remote service requires a network connection. A fully local service can work without internet access if its model and dependencies are already installed.
+
+To switch modes, stop the launcher with Ctrl+C and restart using the corresponding command. `MEDSTA_INTERPRET=0` disables automatic interpretation only. Chat and other model features remain available.
+
+**Development**　In either mode, omit `--prod` to use Vite at <http://127.0.0.1:5173>. The backend health check at <http://127.0.0.1:8000/health> reports service availability independently of model connectivity. Logs are written to `logs/dev.log`.
 
 ## Configuration
 

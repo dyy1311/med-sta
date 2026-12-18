@@ -4,6 +4,7 @@
 
 ## Getting started
 
+- [Compare offline and model-assisted modes](../../README.en.md#choose-a-mode) and follow the [two walkthroughs](product-guide.en.md#4-try-both-modes).
 - [Install and launch MedSta](../../README.en.md), then try the [six-row sample](../../frontend/e2e/fixtures/cohort.csv) in the tool builder. No model is required for this example.
 - The [product guide](product-guide.en.md) covers choosing methods, checking results and exporting reports. The [project overview](project-profile.en.md) explains data storage and limitations.
 - See the [workflow diagram](figures/overview.en.svg) for a comparison of chat and manual analysis.
