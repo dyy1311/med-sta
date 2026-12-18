@@ -1,14 +1,14 @@
-# 开发入口
+# 开发指南
 
 [English](./develop.en.md)
 
-这份说明回答两件事：从哪几个文件读起，怎样证明改对了。
+按架构图定位模块，再根据改动范围选择测试。
 
 [![MedSta 逻辑架构](figures/architecture.svg)](figures/architecture.svg)
 
 箭头表示下层提供的能力。用户操作顺序见[项目说明图](figures/overview.svg)。
 
-## 三条已经写进代码的规则
+## 模块职责
 
 1. 模型选择方法和措辞。p 值、区间、显著性和列是否存在由宿主计算或校验。
 2. 会话阶段由服务端状态机决定。前端只显示这个状态。
@@ -22,11 +22,11 @@
 前端：frontend/src/types.ts → App.tsx → chat/ → workspace/ → builder/
 ```
 
-配置文件怎么填，见 [README](../../README.md) 的「配置怎么填」。测试默认不读 `.env`。
+模型和服务的设置见 [README 的配置说明](../../README.md#配置)。测试默认使用模拟模型。
 
 ## 跑哪些检查
 
-在名为 `Sta` 的 mamba 环境里，或在 README 写的虚拟环境里安装 `backend[dev]` 之后：
+按照[贡献指南](../../CONTRIBUTING.md)安装开发依赖与 Chromium 后，在项目根目录运行完整检查。
 
 ```bash
 bash scripts/ci.sh
@@ -52,6 +52,10 @@ cd backend && MEDSTA_REAL_LLM=1 python -m pytest tests/test_real_llm_smoke.py -q
 (cd frontend && npx playwright install chromium)
 MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
 ```
+
+## 验证统计示例
+
+在项目根目录运行 `python scripts/smoke_baseline.py`，使用五组、每组 12 行的合成样例检查描述统计、组间比较和列联表分析。执行 `python scripts/derive_baseline_fixture.py` 可按固定公式重新生成该样例。样例仅用于测试。
 
 ## 嵌入应用和恢复报告
 

@@ -1,7 +1,7 @@
 [project]
 name = "medsta"
 version = "0.3.0"
-description = "轻量级 AI 赋能数据统计分析/预测/绘图及解释智能体（Web 端）"
+description = "本地统计分析与可视化工具 / Local statistical analysis and visualization with optional model assistance"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.110",

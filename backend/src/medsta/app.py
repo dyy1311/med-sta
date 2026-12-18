@@ -216,6 +216,9 @@ def __getattr__(name: str) -> Any:
     到模块字典供后续访问。
     """
     if name == "app":
+        from medsta.config import load_project_env
+
+        load_project_env()
         instance = create_app()
         globals()["app"] = instance  # memoize：后续访问不再走 __getattr__
         return instance

@@ -6,13 +6,13 @@
 
 MedSta is a local web app for statistical analysis. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
 
-It is for researchers, analysts, and students who already know the data and the statistical ideas, and who want method choice, calculation, charts, and interpretation in one place. One dataset at a time. The work covers description and data checks, group comparisons, categorical data, correlation and regression, time series, survival, missing-value imputation, and cleaning such as deduplication, filtering, and standardization. The full list is the [product guide](docs/guide/product-guide.en.md). The tool names there stay aligned with the tool registry in the code.
+MedSta helps researchers, analysts and students work with one table at a time. It supports data cleaning and quality checks, descriptive statistics, group comparisons, categorical analysis, correlation and regression, time series, survival analysis and imputation. See the [product guide](docs/guide/product-guide.en.md) for the full list.
 
-The app does not join several datasets into one model, train deep-learning models, connect to an external database, or serve as the primary analysis of a confirmatory trial. A plan can record an estimand. The system does not register the study or freeze the protocol for you. Competing risks and full multiple imputation are listed as planned in the product guide.
+MedSta supports exploratory analysis. It does not join tables for modeling, train deep learning models or connect directly to external databases. A plan can record an estimand. Researchers remain responsible for preregistration and protocol finalization.
 
 [![From a table to an analysis report](docs/guide/figures/overview.en.svg)](docs/guide/figures/overview.en.svg)
 
-## One analysis
+## Analysis workflow
 
 1. Upload a CSV or Excel file. One file is at most 50MB. The default row limit is 200000, changed with `MEDSTA_MAX_ROWS`. If the session already has data, you choose whether the new file joins the current workspace or starts a new session.
 2. Check the type of each column. You can ask for type suggestions and accept them one column at a time or all at once.
@@ -29,13 +29,14 @@ You can also build the chain yourself in the tool builder: cleaning steps and an
 
 You need Python 3.10 or newer (continuous integration uses 3.12) and Node.js 22.
 
+The commands below use Bash. On Windows, run them in WSL.
+
 ```bash
 git clone https://github.com/dyy1311/med-sta.git
 cd med-sta
 
 python3 -m venv .venv
 source .venv/bin/activate
-# Windows: .venv\Scripts\activate
 
 python -m pip install -e "./backend"
 cd frontend && npm ci && cd ..
@@ -43,27 +44,27 @@ cd frontend && npm ci && cd ..
 cp .env.example .env
 ```
 
-For the manual builder, start the app directly. To enable model features, edit `.env` at the repository root and set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`. They point at any OpenAI-compatible API, such as GLM, DeepSeek, vLLM, or Ollama. The next section says what to type in each field.
+The sample leaves the model key blank. You can start the tool builder immediately. To enable model features, edit `.env` at the repository root and set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`. They point at any OpenAI-compatible API, such as GLM, DeepSeek, vLLM, or Ollama. The next section says what to type in each field.
 
 ```bash
 python main.py
 ```
 
-Open <http://localhost:5173>. The health check is <http://localhost:8000/health> and returns `{"status":"ok"}` when the service is up.
+Open <http://127.0.0.1:5173>. The health check is <http://127.0.0.1:8000/health> and returns `{"status":"ok"}` when the service is up.
 
-`python main.py --prod` builds the frontend and then serves both the page and the API on port 8000. Open <http://localhost:8000> after the build finishes.
+`python main.py --prod` builds the frontend and then serves both the page and the API on port 8000. Open <http://127.0.0.1:8000> after the build finishes.
 
-In development, run `python main.py` again after you change code. The launcher does not reload code by itself. Backend and frontend output is written to `logs/dev.log`.
+Vite reloads frontend changes during development. Restart `python main.py` after editing backend code or environment variables. Backend and frontend output is written to `logs/dev.log`.
 
 **Try the sample**　Start a new session and upload the [synthetic CSV](frontend/e2e/fixtures/cohort.csv). In **工具装配** (tool builder), select **描述性统计** (descriptive statistics), check `value` and choose **不出图** (no chart). Add the step and run the chain. The six observations should have a mean of 4.
 
-If the model is not configured, the page still opens and the discussion tells you which settings are missing. Automated tests use a stub model. They do not read `.env` and they do not use the network.
+If the model is not configured, the page still opens and the discussion tells you which settings are missing. Automated tests use a simulated model by default.
 
-## How to fill in the config files
+## Configuration
 
-There are two sample files. Copy each one to the same name without `.example`, then edit the copy. Git ignores `.env`, including `frontend/.env`. Do not commit the filled files.
+The root [`.env.example`](.env.example) covers the model, access control and storage. Copy [`frontend/.env.example`](frontend/.env.example) to `frontend/.env` only to change the backend address for the development server. Keep both configuration files out of version control.
 
-When the program reads the root `.env`, a variable that is already set in the environment is left as it is.
+The launcher loads the root `.env` before creating the app. Existing environment variables take precedence.
 
 ### Repository-root `.env`
 
@@ -86,13 +87,13 @@ The sample is [`.env.example`](.env.example). Chat and the written interpretatio
 
 ### `frontend/.env`
 
-The sample is [`frontend/.env.example`](frontend/.env.example). Create it only when the page and the API are not on the same machine, or the API is not `http://localhost:8000`.
+The sample is [`frontend/.env.example`](frontend/.env.example). Create this file only to point the development proxy at another backend.
 
 | Variable | What to enter |
 |---|---|
-| `MEDSTA_API` | API root, for example `http://127.0.0.1:8000`. Vite proxies `/sessions`, `/ws`, and the other API paths to it. With no `frontend/.env`, the dev server proxies to `http://localhost:8000` |
+| `MEDSTA_API` | API root, for example `http://127.0.0.1:8000`. Vite proxies `/sessions`, `/ws`, and the other API paths to it. The default target is `http://127.0.0.1:8000` |
 
-Vite reads `.env` in `frontend/`. It does not read the file at the repository root. Run `python main.py` again after you change it.
+The development proxy uses `MEDSTA_API` from the environment first, then `frontend/.env`. Otherwise it follows the backend port chosen with `python main.py --port` (default 8000). Restart the launcher after changing the file.
 
 For development you can also set these on the command line, without a file: `CI_SKIP_E2E=1` skips the browser tests, `CI_SKIP_COVERAGE=1` skips the coverage gate, `COVERAGE_MIN` changes that gate, `MEDSTA_E2E_API` and `MEDSTA_E2E_WEB` choose the browser-test ports, and `MEDSTA_PYTHON` chooses the Python that runs the stub backend.
 
@@ -100,11 +101,11 @@ For development you can also set these on the command line, without a file: `CI_
 
 By default, uploads, snapshots, archived reports, event logs, templates and charts are written under `backend/data/`. That directory is gitignored. A restart restores sessions from their snapshots and data files. Missing files or an invalid analysis plan cause the affected session to be skipped. Its files remain on disk. Secrets stay in `.env`, which is also gitignored.
 
-The launcher binds to `0.0.0.0`, so other machines on the same network can connect. Check the firewall when you use it only on your own computer. Set `MEDSTA_AUTH_TOKEN` or `MEDSTA_USERS` before you put it on a LAN or the public internet.
+The launcher listens on `127.0.0.1` by default. To share on a trusted LAN, configure `MEDSTA_AUTH_TOKEN` or `MEDSTA_USERS` first, then run `python main.py --prod --lan`. This listens on all IPv4 interfaces. Restrict network access to the intended clients.
 
 Do not upload clinical data that can identify a person to an instance without access control. MedSta is for exploratory analysis. It does not replace statistical judgment and it is not a medical device.
 
-These materials are not in the repository. They stay on the maintainer's machine: the full textbook, one clinical baseline table, and two methodology compilations. Older commits may still contain copies. This version does not rewrite history.
+Column suggestions, chat, interpretation and follow-up questions send requests to the configured model provider. To analyze data locally without a model, confirm column types yourself and use the tool builder or a saved template.
 
 ## Architecture
 
@@ -137,21 +138,21 @@ bash scripts/ci.sh
 
 Before removing sessions, check `python scripts/clean_sessions.py --help` and back up your data. This script can delete real sessions and their data files. The workspace action for clearing outputs keeps registered datasets.
 
-Pushes to `main` or `release/**` and pull requests run the backend, frontend, and browser checks. Branch protection is turned on separately under Settings → Branches. After that, a merge waits for the checks.
+GitHub Actions runs backend, frontend and browser checks for pull requests and pushes to `main` or `release/**`.
 
-A new feature starts as a spec, then tests and code for the behavior you can observe. The flow is in the [spec note](docs/guide/spec.en.md). The Chinese copy is [spec.md](docs/guide/spec.md).
+See [Contributing](CONTRIBUTING.en.md) before submitting an issue or a change. Use the [feature template](spec/templates/spec-template.en.md) to describe the expected behavior and acceptance criteria for a new feature.
 
 ## Documents
 
-The guides a new reader needs live in [docs/guide/](docs/guide/README.en.md), in Chinese and English. The map says who each one is for, and which materials are kept out of the repository on purpose.
+The [documentation index](docs/guide/README.en.md) lists Chinese and English guides and diagrams by task.
 
 | Chinese | English | What you learn |
 |---|---|---|
 | [README.md](README.md) | This page | Install, start, and fill in the config files |
 | [产品说明](docs/guide/product-guide.md) | [product-guide.en.md](docs/guide/product-guide.en.md) | What the product does, one analysis, and the deliverables |
-| [文档地图](docs/guide/README.md) | [README.en.md](docs/guide/README.en.md) | How the documents are split, and what is not shipped |
-| [项目画像](docs/guide/project-profile.md) | [project-profile.en.md](docs/guide/project-profile.en.md) | Position, limits, and facts to keep when changing code |
-| [开发入口](docs/guide/develop.md) | [develop.en.md](docs/guide/develop.en.md) | Where to start in the code, and how to run tests |
+| [文档地图](docs/guide/README.md) | [Documentation index](docs/guide/README.en.md) | Guides, diagrams and release notes |
+| [项目概览](docs/guide/project-profile.md) | [Project overview](docs/guide/project-profile.en.md) | Scope, runtime behavior and limitations |
+| [开发指南](docs/guide/develop.md) | [Developer guide](docs/guide/develop.en.md) | Modules, API and tests |
 
 ## License
 

@@ -12,6 +12,7 @@ def test_parse_args_defaults() -> None:
     """B1: 默认 dev 模式、后端 8000、前端 5173"""
     args = parse_args([])
     assert args.prod is False
+    assert args.lan is False
     assert args.port == 8000
     assert args.frontend_port == 5173
 
@@ -26,15 +27,15 @@ def test_parse_args_prod_and_port() -> None:
 def test_build_dev_commands() -> None:
     """B3: dev 模式命令（uvicorn + npm run dev，端口注入）"""
     backend, frontend = build_dev_commands(port=8000, frontend_port=5173)
-    assert backend == ["uvicorn", "medsta.app:app", "--host", "0.0.0.0", "--port", "8000"]
-    assert frontend == ["npm", "run", "dev", "--", "--port", "5173", "--host", "0.0.0.0"]
+    assert backend == ["uvicorn", "medsta.app:app", "--host", "127.0.0.1", "--port", "8000"]
+    assert frontend == ["npm", "run", "dev", "--", "--port", "5173", "--host", "127.0.0.1"]
 
 
 def test_build_prod_commands() -> None:
     """B4: prod 模式命令（先 build 再单端口 serve）"""
     build_cmd, serve_cmd = build_prod_commands(port=9000)
     assert build_cmd == ["npm", "run", "build"]
-    assert serve_cmd == ["uvicorn", "medsta.app:app", "--host", "0.0.0.0", "--port", "9000"]
+    assert serve_cmd == ["uvicorn", "medsta.app:app", "--host", "127.0.0.1", "--port", "9000"]
 
 
 def test_ensure_frontend_ready(tmp_path) -> None:
@@ -75,3 +76,12 @@ def test_open_log_file_writes_and_rotates(tmp_path) -> None:
     assert path.stat().st_size == 0
 
     assert open_log_file(None) is None
+
+
+def test_lan_requires_explicit_opt_in() -> None:
+    args = parse_args(["--lan"])
+    assert args.lan is True
+    backend, frontend = build_dev_commands(port=8000, frontend_port=5173, lan=args.lan)
+    _, prod = build_prod_commands(port=8000, lan=args.lan)
+    for cmd in (backend, frontend, prod):
+        assert cmd[cmd.index("--host") + 1] == "0.0.0.0"

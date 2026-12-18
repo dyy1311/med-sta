@@ -1,47 +1,32 @@
-# MedSta project profile
+# MedSta project overview
 
-[中文](./project-profile.md)
+[中文](./project-profile.md) · [Installation](../../README.en.md) · [Product guide](./product-guide.en.md)
 
-For someone opening the repository for the first time: what the product is, what is already true in the code, and which limits still hold. Steps to run it are in the [README](../../README.en.md). The capability list is the [product guide](./product-guide.en.md).
+MedSta is a local web application for researchers, analysts and students exploring tabular data. A session can hold several tables. Each analysis uses one table.
 
-## Position
+[Analysis workflow](figures/overview.en.svg) · [Architecture](figures/architecture.en.svg)
 
-A local web app. You upload one table and describe the analysis. The model writes a plan you can review, and it writes a Chinese interpretation after the numbers exist. Host code computes the statistics, tables, and charts. Model features are optional.
+## Two ways to run an analysis
 
-## Who uses it
+1. **Tool builder**　Confirm the column types. Select cleaning and analysis steps or open a saved template. Run the validated chain locally without a model.
+2. **Chat**　Describe the question and review the proposed methods, columns and parameters. Confirm the plan to start computation. A configured model can interpret the results in Chinese and answer follow-up questions.
 
-Researchers, analysts, and students who know the data and the statistical ideas, and who want method choice, calculation, charts, and interpretation in one collaboration.
+Python validates the inputs, computes statistics and draws charts for both workflows. Select the source table and run in the workspace to export a report.
 
-[Project overview](figures/overview.en.svg) · [Architecture](figures/architecture.en.svg)
+## Runtime settings
 
-## One analysis
-
-```text
-Upload → confirm column types → discuss a plan → confirm charts and the significance level
-  → the host computes each step → the workspace shows tables, charts, and the interpretation
-  → deliver, or return to the discussion
-```
-
-In discussion the model chooses methods and writes reasons. The host rejects an unregistered method or an illegal parameter. During execution the model does not decide the numbers.
-
-The tool builder is the other path: you chain cleaning and analysis, the host checks the chain, and you can save it as a template. That path does not call the model.
-
-## Facts the code already implements
-
-| Fact | What is true now |
+| Component | Behavior |
 |---|---|
-| Where the model comes from | `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in the root `.env`. Any OpenAI-compatible API. The README says how to fill them |
-| Who computes the numbers | The tool registry in `backend/src/medsta/stats/registry.py`. Tool names in the [product guide](./product-guide.en.md) stay identical to that registry |
-| Where a session lives | Snapshots, archives, events and charts under `backend/data/`. Restart restores the index. Selecting a run loads the details. The directory is not in Git |
-| Who can see a session | With no auth settings, the machine is anonymous. `MEDSTA_AUTH_TOKEN` is one shared token. `MEDSTA_USERS` isolates sessions per person and shares analysis templates in the group |
-| How the page reaches the API | In development, Vite proxies to `MEDSTA_API`, default `http://localhost:8000` |
+| Model | Configure `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in the root `.env`. Model-assisted actions send requests to that service. |
+| Statistical tools | The [registry](../../backend/src/medsta/stats/registry.py) defines available methods, parameters and charts. The [executor](../../backend/src/medsta/pipeline/executor.py) runs the selected steps. |
+| Storage | MedSta stores session snapshots, reports, events and charts under `backend/data/` by default. It restores the index at startup and loads earlier results on demand. |
+| Access | Access is anonymous by default. `MEDSTA_AUTH_TOKEN` enables a shared token. `MEDSTA_USERS` separates sessions by user while sharing templates. |
+| Development server | Vite proxies requests to the backend. See the [frontend guide](../../frontend/README.en.md) to change the address. |
 
-## Limits
+## Scope
 
-Included: description, comparison, categorical tests, correlation and regression, time series, survival, imputation, cleaning, and an interpretation of numbers already computed, all on one dataset.
+MedSta supports exploratory analysis, including cleaning, imputation, descriptive statistics, group comparisons, correlation, regression, time series and survival analysis. See the [product guide](./product-guide.en.md) for supported methods and limitations.
 
-Not included: joining several datasets into one model, deep-learning training, an external database, or using the result as the primary analysis of a confirmatory trial. Competing risks and full multiple imputation are marked planned on the capabilities API. An estimand can be written on the plan. The system does not register the study or freeze the protocol.
+The application does not join datasets, train deep learning models, connect to external databases or support confirmatory trials as their primary analysis system. A plan can record an estimand. Researchers remain responsible for preregistration and protocol finalization.
 
-## Where to look before editing
-
-The reading order and the test commands are in the [developer entry](./develop.en.md).
+For implementation details and tests, see the [developer guide](./develop.en.md).

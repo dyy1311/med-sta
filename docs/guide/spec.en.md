@@ -4,7 +4,7 @@
 
 MedSta is developed spec-first, with tests: **settle the spec → write tests for the behaviors → the next cycle starts only after those tests pass.**
 
-Existing specs and `spec/templates/spec-template.md` are written in Chinese. Copy that template for a new spec.
+Start with the [English template](../../spec/templates/spec-template.en.md) or the [Chinese template](../../spec/templates/spec-template.md).
 
 ## The directory is the status
 
@@ -13,7 +13,7 @@ spec/
 ├── draft/        # a first idea, the goal, and a rough behavior list
 ├── designing/    # behaviors, acceptance, contracts, and the test map
 ├── implementing/ # the spec is settled; each behavior goes red, then green
-├── done/         # every behavior test passed; the spec and the timeline entry stay here
+├── done/         # every behavior test passed; record the completion date
 ├── archived/     # dropped or replaced, including specs dropped before implementation
 └── templates/    # the spec template
 ```

@@ -20,9 +20,9 @@ MedSta brings method selection, computation, charts and review into one workspac
 
 | Reader | Typical work | What you get |
 |---|---|---|
-| Clinical researcher | Two-group comparison, survival, a baseline table | Premise checks and a fallback path, plus tables and charts you can put in a paper |
-| Analyst | Exploration, correlation or regression, missing data | One conversation produces a set of charts; imputation can continue into the next analysis |
-| Student | Seeing why this test was chosen | Each step shows `strategy.steps` and a `method_note` |
+| Clinical researcher | Two-group comparison, survival, a baseline table | Review assumptions and method selection, then export tables and charts |
+| Analyst | Exploration, correlation or regression, missing data | Generate charts and continue analysis on an imputed dataset |
+| Student | Seeing why this test was chosen | Supported methods show `strategy.steps` and a `method_note` |
 
 It is the wrong tool for a confirmatory trial that must be registered in advance, for joining multi-center databases, and for deep-learning models.
 
@@ -128,13 +128,13 @@ The engine covers description, comparison, association, regression, time series,
 
 These are marked `planned` on `/capabilities` and are not implemented: competing risks (Fine–Gray), full multiple imputation with Rubin's rules, MMRM, Hochberg or hierarchical gatekeeping, and exporting or pre-registering a statistical analysis plan.
 
-The result is not a commitment that it can be the primary analysis of a confirmatory study. An estimand is recorded and shown. The system cannot check that the study was registered or that the protocol is frozen.
+Use the results for exploratory analysis. MedSta does not support the primary analysis of a confirmatory study. An estimand is recorded and shown. The system cannot check that the study was registered or that the protocol is frozen.
 
 ## 7. Related documents
 
 | Document | Contents |
 |---|---|
 | [中文](./product-guide.md) | This guide in Chinese |
-| [Document map](./README.en.md) | Which guide to read, and what is kept out of the public release |
-| [Project profile](./project-profile.en.md) | Position, limits, and facts to keep when changing code |
-| [Developer entry](./develop.en.md) | Where to start in the code, and how to run tests |
+| [Document map](./README.en.md) | Guides, diagrams and release notes by task |
+| [Project profile](./project-profile.en.md) | Scope, runtime behavior and limitations |
+| [Developer guide](./develop.en.md) | Where to start in the code, and how to run tests |

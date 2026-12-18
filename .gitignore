@@ -33,12 +33,12 @@ backend/data/
 logs/
 *.sqlite3
 
-# 仅留在维护者本机，不进入公开发布
-docs/*.pdf
-docs/Medical_Statistics_LiKang_8ed_demo.clean.md
-docs/1.基线数据（1009例）.xlsx
-docs/医学统计处理流程图_可复用工作流.html
-docs/医学统计前沿方法论_顶刊统计策略图谱.html
+# 本地数据和文档草稿 / Local data and drafts
+/docs/*.pdf
+/docs/*.clean.md
+/docs/*.xls
+/docs/*.xlsx
+/docs/*.html
 CODEBUDDY.md
 TO_DO.md
 docs/architecture.md
@@ -56,5 +56,5 @@ spec/archived/
 .vscode/
 .DS_Store
 
-# AI 协作工具产物（计划文件，不入库）
+# 开发工具缓存 / Tool caches
 .codebuddy/

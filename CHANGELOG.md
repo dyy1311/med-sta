@@ -1,7 +1,10 @@
 # 变更记录 / Changelog
 
-## 0.3.0 · 未发布 / Unreleased
+## 0.3.0 · 2026-12-18
 
+- **升级提示**　启动器默认只监听 `127.0.0.1`。原有局域网部署请配置访问控制并在启动命令中增加 `--lan`。
+- 启动时优先使用已设置的环境变量，再读取项目配置。示例配置默认关闭模型请求。开发代理可读取 `frontend/.env`，也能跟随启动器的自定义端口。
+- 使用可重复生成的合成样例验证统计流程。在项目根目录运行 `python scripts/smoke_baseline.py` 即可试用。
 - 工作台按表分页查看报告。刷新时先载入摘要和会话末轮，选择旧轮次时再取明细。缺失归档可重试。旧客户端仍可请求完整历史。
 - 切表后导出与所选轮次一致。历史审阅卡保留检验提醒和方法依据。补绘完成前无法清空产出。
 - 修复中断后立即重跑时新执行句柄丢失、同时追问触发重复答疑的问题。手动工作链与模板执行跳过自动模型解读。
@@ -9,12 +12,15 @@
 
 **English**
 
+- **Upgrade**　The launcher now listens on `127.0.0.1` by default. For existing LAN deployments, configure access control and add `--lan` to the startup command.
+- Startup honors existing environment variables before reading project settings. The example configuration disables model calls by default. The development proxy reads `frontend/.env` and supports custom launcher ports.
+- Run `python scripts/smoke_baseline.py` from the repository root to check the statistical workflow with a reproducible synthetic sample.
 - The workspace pages through runs by source table. Refresh loads summaries and the latest report. Selecting an older run fetches its details, with retry on failure. Existing clients retain full history by default.
 - After switching tables, exports match the selected run. Archived review cards retain test warnings and method notes. The workspace rejects clear requests during chart updates.
 - An immediate restart after interruption now preserves the new execution. Overlapping questions cannot start two answers. Manual chains and saved templates skip automatic model interpretation.
 - Added project and architecture diagrams in both languages and English editions of earlier plans and reviews. See [measurements and upgrade notes](docs/reviews/v0.3.0-follow-up.en.md).
 
-## 0.2.0 · 未发布 / Unreleased
+## 0.2.0 · 随 0.3.0 发布 / Included in 0.3.0
 
 - 每个应用独立管理会话。嵌入调用请将全局 `medsta.session.manager.manager` 改为 `app.state.service.manager`。多个实例应使用不同的数据根目录。
 - 新一轮结果生成时归档上一轮报告和执行方案。重启后可按原工作表选择「报告轮次」并导出。工作区按事件序号处理历史回放和清空操作。
@@ -26,7 +32,7 @@
 
 **Upgrade**　Version 1 snapshots still load. Runs never saved before this upgrade cannot be recovered. Back up the entire data directory, including each session’s `reports/` folder. Clearing outputs deletes archived reports.
 
-## 0.1.2 · 未发布 / Unreleased
+## 0.1.2 · 随 0.3.0 发布 / Included in 0.3.0
 
 - 报告和审阅卡按原工作表归档。切表、重新执行同名图或重启后，导出仍使用对应的方案和工作表。导出单图时在临时目录重放此前的清洗和插补步骤。
 - 追问已交付结果时会核对工作表。补绘只更新对应轮次的审阅卡，同名步骤也能丢弃已过期的解读。
@@ -39,7 +45,7 @@
 
 **Upgrade**　Reinstall development dependencies. Snapshot format 1 now includes an optional report dataset ID and execution plan. Only the latest report per session survives restart. Older multi-table snapshots with ambiguous origins still support saved table downloads. Rerun the original analysis for charts and full reports. Download results before clearing outputs.
 
-## 0.1.1 · 未发布 / Unreleased
+## 0.1.1 · 随 0.3.0 发布 / Included in 0.3.0
 
 - Excel 年份等非文本表头现在可以按显示的列名编辑。若解析后的两列转为文本后同名，上传会提示改名，当前工作区保持不变。
 - 工作区与类型确认卡支持同一组七种类型。反复切换后缺失数按当前类型计算。无可用数值显示「—」，真实零均值显示 0.00。修复了布尔列计算分位数和日期空值计数问题。

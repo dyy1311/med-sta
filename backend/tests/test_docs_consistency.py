@@ -38,6 +38,7 @@ PUBLISHED = (
     REPO_ROOT / "frontend" / "README.en.md",
     REPO_ROOT / "spec" / "README.md",
     REPO_ROOT / "spec" / "README.en.md",
+    *(REPO_ROOT / "spec/templates").glob("*.md"),
 )
 
 _VOLATILE_COUNT = re.compile(r"\d+\s*(项\b|passed|类统计方法)")
@@ -59,6 +60,17 @@ def test_readme_has_no_volatile_counts() -> None:
     for path in (README, README_EN):
         offenders = _VOLATILE_COUNT.findall(_read(path))
         assert offenders == [], f"{path.name} 出现易过期计数：{offenders}"
+
+
+def test_published_docs_have_no_personal_setup_or_agent_instructions() -> None:
+    pattern = re.compile(
+        r"维护者.{0,6}(电脑|本机)|maintainer['’]s (machine|computer)|"
+        r"superpowers:[\w-]+|(?:mamba|conda) environment\s*`\w+`|在名为\s*`\w+`\s*的 mamba|"
+        r"/(?:home|Users)/[\w.-]+/",
+        re.IGNORECASE,
+    )
+    offenders = [str(p.relative_to(REPO_ROOT)) for p in PUBLISHED if pattern.search(_read(p))]
+    assert offenders == []
 
 
 def test_doc_links_resolve() -> None:
@@ -109,7 +121,7 @@ def test_release_versions_match(app) -> None:
 def test_bilingual_public_documents_and_diagrams():
     from xml.etree import ElementTree
 
-    for path in (*PUBLISHED, REPO_ROOT / "spec/templates/spec-template.md"):
+    for path in PUBLISHED:
         if path.name == "CHANGELOG.md" or path.name.endswith(".en.md"):
             continue
         english = path.with_suffix(".en.md")

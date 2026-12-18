@@ -11,7 +11,7 @@ spec/
 ├── draft/        # 草稿：初步想法、目标、粗略行为列表
 ├── designing/    # 设计中：细化行为列表、验收标准、契约与测试映射
 ├── implementing/ # 实施中：spec 已敲定，按行为列表逐条 RED-GREEN
-├── done/         # 完成：全部行为测试通过，spec 与时间线记录保留于此
+├── done/         # 完成：全部行为测试通过，记录完成日期
 ├── archived/     # 废弃：放弃或被替代的 spec（含未实施即放弃）
 └── templates/    # spec 模板
 ```
@@ -38,4 +38,4 @@ spec/
 
 ## 模板
 
-新 spec 一律从 `spec/templates/spec-template.md` 复制。
+新建规格时可复制[中文模板](../../spec/templates/spec-template.md)或[英文模板](../../spec/templates/spec-template.en.md)。
