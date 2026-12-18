@@ -65,3 +65,7 @@ MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash s
 4. WebSocket 全量回放可发送 `{"type":"resume","last_seq":0,"history":"compact"}`。旧审阅卡省略表格和结果正文，增量回放仍保持完整。工作区只合并晚于 `profile_seq` 的事件。
 
 旧快照在下一次保存前每次启动都需要重建索引。新快照保存简短摘要。读取和导出明细仍依赖 `reports/` 中的文件。安装后端后，可在项目根运行 `python scripts/benchmark_history.py` 复测。
+
+## 执行与中断
+
+`session/manager.py` 管理会话阶段和当前表，`session/runs.py` 管理后台任务和工作流句柄。进入审阅时，后台计算可以结束，工作流继续等待交付或修正。中断后立即重跑时，旧任务只能释放自己持有的句柄。答疑会在发出进度消息前占用会话，防止两次追问同时开始。变更时运行 `backend/tests/test_realtime.py` 和 `backend/tests/test_tool_chain.py`。

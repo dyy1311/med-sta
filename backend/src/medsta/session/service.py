@@ -27,6 +27,7 @@ from medsta.pipeline.workflow import AnalysisWorkflow
 from medsta.session.history import ReportHistory, validate_report
 from medsta.session.manager import InvalidStateTransition, SessionData, SessionManager, SessionStatus
 from medsta.session.persistence import SNAPSHOT_VERSION, SessionStore
+from medsta.session.runs import SessionRuns
 from medsta.stats.registry import HARD_ISSUE_CODES, ToolIssue, get_tool, validate_plan
 
 SendFn = Callable[[dict], Awaitable[None]]
@@ -115,17 +116,14 @@ class SessionService:
         self._workflow_factory = workflow_factory or (
             lambda: AnalysisWorkflow(record_store=self._record_store)
         )
-        self._workflows: dict[str, AnalysisWorkflow] = {}
-        self._executions: dict[str, Any] = {}
+        self._runs = SessionRuns()
         self._revision_notes: dict[str, str] = {}
-        self._tasks: dict[str, asyncio.Task] = {}
         self._history = ReportHistory(self._store)
         # 工作区清空产出后的事件 seq：刷新回放时丢掉该 seq 及更早的报告，避免旧图回魂
         self._outputs_cleared_seq: dict[str, int] = {}
         self._pending_chats: dict[str, str] = {}
         self._plans: dict[str, AnalysisPlan] = {}
         self._requests: dict[str, str] = {}
-        self._busy: set[str] = set()  # 同会话任务忙标记：防 chat/答疑并发竞态
         self._interpret_agent = interpret_agent
         # 模型辅助列类型确认（041）：可注入替身；生产由 app 按 LLM 配置构建
         self._type_advisor = type_advisor
@@ -349,12 +347,7 @@ class SessionService:
         session = self.manager.get(session_id)
         if session is None:
             raise KeyError(session_id)
-        running = self._tasks.get(session_id)
-        if (
-            session.status == SessionStatus.EXECUTING
-            or session_id in self._busy
-            or (running is not None and not running.done())
-        ):
+        if session.status == SessionStatus.EXECUTING or self._runs.busy(session_id):
             raise AppError(
                 ErrorCode.SESSION_BUSY,
                 "分析正在执行，请等待结束后再清空产出",
@@ -383,15 +376,9 @@ class SessionService:
         """删除会话：取消后台任务/工作流，移除内存状态与磁盘痕迹（批次12）。"""
         if self.manager.get(session_id) is None:
             return False
-        self._cancel_background_task(session_id)
+        self._runs.cancel(session_id)
         self._cancel_interpretation(session_id)
-        workflow = self._workflows.pop(session_id, None)
-        execution = self._executions.pop(session_id, None)
-        if workflow is not None and execution is not None:
-            try:
-                await workflow.cancel(execution, reason="session deleted")
-            except Exception:
-                pass
+        await self._teardown_workflow(session_id, reason="session deleted")
         # 会话级旁路状态一并清空：否则删除后这些条目随进程常驻（内存泄漏），
         # 且 pending_chats/requests 残留可能被同 id 的新会话误用
         self._plans.pop(session_id, None)
@@ -400,8 +387,6 @@ class SessionService:
         self._revision_notes.pop(session_id, None)
         self._pending_chats.pop(session_id, None)
         self._requests.pop(session_id, None)
-        self._busy.discard(session_id)
-        self._tasks.pop(session_id, None)
         self._interpret_tasks.pop(session_id, None)
         self._contexts.drop_session(session_id)
         self.manager.delete(session_id)
@@ -598,7 +583,7 @@ class SessionService:
 
     async def wait_idle(self, session_id: str) -> None:
         """等待该会话的后台任务（生成 / 答疑 / 解释）结束（测试与关停时使用）。"""
-        tasks = [self._tasks.get(session_id), self._interpret_tasks.get(session_id)]
+        tasks = [self._runs.task(session_id), self._interpret_tasks.get(session_id)]
         for task in tasks:
             if task is None:
                 continue
@@ -667,11 +652,10 @@ class SessionService:
             return
         editing = event_type in {"plot_later", "retry_step", "amend_step"}
         if editing:
-            running = self._tasks.get(session_id)
-            if session_id in self._busy or (running is not None and not running.done()):
+            if self._runs.busy(session_id):
                 await send(AppError(ErrorCode.SESSION_BUSY, "当前有任务在运行，请等待完成后再修改报告").to_event())
                 return
-            self._busy.add(session_id)
+            token = self._runs.reserve(session_id)
         try:
             await handler(session_id, event, send)
         except InvalidStateTransition as exc:
@@ -685,7 +669,7 @@ class SessionService:
             )
         finally:
             if editing:
-                self._busy.discard(session_id)
+                self._runs.release(session_id, token)
 
     async def _on_chat(self, session_id: str, event: dict, send: SendFn) -> None:
         # 043 输入守卫（第一层，零 token）：明显闲聊直接拒绝，先于模型/数据检查
@@ -742,7 +726,7 @@ class SessionService:
                 ).to_event()
             )
             return
-        if session_id in self._busy:
+        if self._runs.busy(session_id):
             await send(
                 AppError(
                     ErrorCode.SESSION_BUSY,
@@ -751,11 +735,7 @@ class SessionService:
                 ).to_event()
             )
             return
-        self._busy.add(session_id)
-        task = asyncio.create_task(
-            self._generate_plan(session_id, str(event.get("content", "")), send)
-        )
-        self._tasks[session_id] = task
+        self._runs.start(session_id, self._generate_plan(session_id, str(event.get("content", "")), send))
 
     async def _generate_plan(self, session_id: str, content: str, send: SendFn) -> None:
         session = self.manager.get(session_id)
@@ -844,7 +824,7 @@ class SessionService:
                 ).to_event()
             )
         finally:
-            self._release_task_slot(session_id)
+            self._runs.finish(session_id)
 
     async def _on_confirm(self, session_id: str, event: dict, send: SendFn) -> None:
         session = self.manager.get(session_id)
@@ -947,8 +927,7 @@ class SessionService:
 
     async def _teardown_workflow(self, session_id: str, reason: str) -> None:
         """取消并清理会话当前的工作流与执行句柄（超时/中断路径共用）。"""
-        workflow = self._workflows.pop(session_id, None)
-        execution = self._executions.pop(session_id, None)
+        workflow, execution = self._runs.detach(session_id)
         if workflow is not None and execution is not None:
             try:
                 await workflow.cancel(execution, reason=reason)
@@ -1039,7 +1018,7 @@ class SessionService:
                 AppError(ErrorCode.DATA_REQUIRED, "尚未上传数据", hint="先上传 CSV/Excel").to_event()
             )
             return
-        if session_id in self._busy:
+        if self._runs.busy(session_id):
             await send(
                 AppError(
                     ErrorCode.SESSION_BUSY,
@@ -1128,7 +1107,7 @@ class SessionService:
                 }
             )
             return
-        self._busy.add(session_id)
+        token = self._runs.reserve(session_id)
         try:
             if session.status == SessionStatus.DELIVERED:
                 self.manager.transition(session_id, SessionStatus.DISCUSSING)
@@ -1136,7 +1115,7 @@ class SessionService:
             self._remember_plan(session_id, session, plan, "手动装配工作链")
             await self._execute_plan(session_id, send)
         finally:
-            self._busy.discard(session_id)
+            self._runs.release(session_id, token)
 
     def _progress_sender(self, session_id: str, send: SendFn):
         """执行进度帧发送器：工作线程回调经 ensure_future 派发回事件循环。"""
@@ -1184,27 +1163,6 @@ class SessionService:
 
         return on_step_result
 
-    def _cancel_background_task(self, session_id: str) -> None:
-        """取消并弹出会话的后台任务（生成 / 答疑 / 执行驱动）。"""
-        task = self._tasks.pop(session_id, None)
-        if task is not None and not task.done():
-            task.cancel()
-
-    def _release_task_slot(self, session_id: str) -> None:
-        """任务收尾：仅当槽位仍属当前任务时才释放（防跨任务误清理）。
-
-        interrupt 的取消是异步投递的：被取消的旧任务可能与新任务短暂共存。
-        旧任务若无条件 pop/discard，会连新任务的登记与忙锁一起清掉——
-        之后 interrupt 找不到任务（无法取消），忙锁丢失还会允许同会话
-        并发生成/答疑（幻影双跑）。
-        """
-        current = asyncio.current_task()
-        occupying = self._tasks.get(session_id)
-        if occupying is not None and occupying is not current:
-            return
-        self._tasks.pop(session_id, None)
-        self._busy.discard(session_id)
-
     async def _execute_plan(self, session_id: str, send: SendFn) -> None:
         logger.debug("flow _execute_plan enter %s", session_id[:8])
         session = self.manager.get(session_id)
@@ -1215,7 +1173,6 @@ class SessionService:
         self.manager.transition(session_id, SessionStatus.EXECUTING)
         try:
             workflow = self._workflow_factory()
-            self._workflows[session_id] = workflow
             execution = workflow.create(
                 session_id=session_id,
                 plan=plan,
@@ -1224,13 +1181,13 @@ class SessionService:
                 on_step=self._progress_sender(session_id, send),
                 on_step_result=self._step_result_sender(session_id, send),
             )
-            self._executions[session_id] = execution
+            self._runs.bind(session_id, workflow, execution)
             self._plans[session_id] = plan
             self._revision_notes.pop(session_id, None)
             # 后台驱动执行：WS 收包循环在计算期间保持可用（P1），
             # 审阅请求 / 失败错误 / 补图建议均经事件流异步下发
-            self._tasks[session_id] = asyncio.create_task(
-                self._execution_task(session_id, session.active_dataset_id, plan, workflow, execution, send)
+            self._runs.start(
+                session_id, self._execution_task(session_id, session.active_dataset_id, plan, workflow, execution, send)
             )
         except ToolValidationError as exc:
             await self._teardown_workflow(session_id, reason="plan validation failed")
@@ -1267,10 +1224,10 @@ class SessionService:
         """后台驱动执行至审阅等待：启动 → 审阅 → 报告 / 解读 / 补图建议下发。"""
         try:
             await workflow.start(execution)
-            if self._executions.get(session_id) is not execution:
+            if not self._runs.owns(session_id, execution):
                 return  # 中断 / 交付等入口已接管清理
             payload = await workflow.wait_for_review(execution)
-            if self._executions.get(session_id) is not execution:
+            if not self._runs.owns(session_id, execution):
                 return
             session = self.manager.get(session_id)
             data = session.datasets.get(dataset_id) if session and dataset_id else None
@@ -1306,14 +1263,15 @@ class SessionService:
             # 中断 / 交付 / 修正入口已响应并弹出句柄；此处后台关闭执行句柄——
             # async_close 的 _drain_pending_tasks 会等计算线程收尾，
             # 不能阻塞 WS 收包循环
-            self._executions.pop(session_id, None)
-            self._workflows.pop(session_id, None)
+            self._runs.detach(session_id, expected=execution)
             try:
                 await workflow.cancel(execution, reason="interrupted")
             except Exception:
                 pass
             raise
         except ToolValidationError as exc:
+            if not self._runs.owns(session_id, execution):
+                return
             # 异常路径统一 teardown：清 workflow/execution 句柄，
             # 不留可被 review:accept 交付掉的残留执行
             await self._teardown_workflow(session_id, reason="plan validation failed")
@@ -1328,11 +1286,13 @@ class SessionService:
                 }
             )
         except AppError as exc:
+            if not self._runs.owns(session_id, execution):
+                return
             await self._teardown_workflow(session_id, reason="execution app error")
             self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(exc.to_event())
         except TimeoutError as exc:
-            if self._executions.get(session_id) is not execution:
+            if not self._runs.owns(session_id, execution):
                 return  # accept/revise 已处理（句柄被弹出导致的轮询超时）
             # 审阅等待超时：必须取消工作流并清理残留执行，
             # 否则残留 interrupt 之后仍可被 review:accept 交付掉
@@ -1346,6 +1306,8 @@ class SessionService:
                 ).to_event()
             )
         except Exception as exc:
+            if not self._runs.owns(session_id, execution):
+                return
             await self._teardown_workflow(session_id, reason="execution failed")
             self.manager.transition(session_id, SessionStatus.DISCUSSING)
             await send(
@@ -1357,7 +1319,7 @@ class SessionService:
                 ).to_event()
             )
         finally:
-            self._release_task_slot(session_id)
+            self._runs.finish(session_id)
 
     async def _register_imputed_datasets(
         self, session_id: str, report: dict, send: SendFn
@@ -1493,7 +1455,7 @@ class SessionService:
                 ).to_event()
             )
             return
-        if session_id in self._busy:
+        if self._runs.busy(session_id):
             # 忙判定先于任何进度帧：先推「正在回答…」再回 SESSION_BUSY 会自相矛盾
             await send(
                 AppError(
@@ -1503,12 +1465,14 @@ class SessionService:
                 ).to_event()
             )
             return
-        await self._record(session_id, "user_message", {"content": question})
-        await send({"type": "progress", "stage": "answering", "message": "正在结合交付结果回答…"})
-        self._busy.add(session_id)
-        self._tasks[session_id] = asyncio.create_task(
-            self._answer_task(session_id, question, plan, report, data.profile, send)
-        )
+        token = self._runs.reserve(session_id)
+        try:
+            await self._record(session_id, "user_message", {"content": question})
+            await send({"type": "progress", "stage": "answering", "message": "正在结合交付结果回答…"})
+        finally:
+            owned = self._runs.release(session_id, token)
+        if owned:
+            self._runs.start(session_id, self._answer_task(session_id, question, plan, report, data.profile, send))
 
     async def _answer_task(
         self,
@@ -1550,7 +1514,7 @@ class SessionService:
             await send({"type": "answer", **reply.model_dump()})
             await self._record(session_id, "answer", {"question": question, **reply.model_dump()})
         finally:
-            self._release_task_slot(session_id)
+            self._runs.finish(session_id)
 
     @staticmethod
     def _plot_options(plan_step: Any, df: pd.DataFrame | None = None) -> list[str]:
@@ -1573,8 +1537,7 @@ class SessionService:
         return options
 
     async def _on_review(self, session_id: str, event: dict, send: SendFn) -> None:
-        workflow = self._workflows.get(session_id)
-        execution = self._executions.get(session_id)
+        workflow, execution = self._runs.active(session_id)
         session = self.manager.get(session_id)
         if (
             (workflow is None or execution is None)
@@ -1629,9 +1592,8 @@ class SessionService:
             self.manager.transition(session_id, SessionStatus.DELIVERED)
             # 落盘先于送达：客户端看到 delivered 时交付态已持久化，
             # 也避免 accept 后立即断连把 persist 连同 await 链一起取消
-            self._executions.pop(session_id, None)
-            self._workflows.pop(session_id, None)
-            self._cancel_background_task(session_id)
+            self._runs.detach(session_id, expected=execution)
+            self._runs.cancel(session_id)
             self._persist(session_id)
             await send({"type": "delivered", "report": report})
             await self._record(session_id, "delivery", {"report": report})
@@ -1640,9 +1602,8 @@ class SessionService:
             if note:
                 self._revision_notes[session_id] = note
             await workflow.cancel(execution, reason="revised")
-            self._executions.pop(session_id, None)
-            self._workflows.pop(session_id, None)
-            self._cancel_background_task(session_id)
+            self._runs.detach(session_id, expected=execution)
+            self._runs.cancel(session_id)
             self.manager.transition(session_id, SessionStatus.DISCUSSING)
             if note:
                 # 有修正意见就直接接续讨论：模型据此重出方案，用户不必再手动发一条
@@ -2151,24 +2112,20 @@ class SessionService:
 
     async def _on_interrupt(self, session_id: str, event: dict, send: SendFn) -> None:
         self._cancel_interpretation(session_id)
-        # 兜底释放忙锁：被取消的任务（如答疑）可能来不及走自己的 finally
-        self._busy.discard(session_id)
-        workflow = self._workflows.get(session_id)
-        execution = self._executions.get(session_id)
+        workflow, execution = self._runs.active(session_id)
         stage = "executing" if execution is not None else "thinking"
         if workflow is not None and execution is not None:
             # 句柄立即弹出保证状态一致；执行句柄的关闭交给被取消任务的
             # CancelledError 路径在后台完成——async_close 的
             # _drain_pending_tasks 会等计算线程收尾，不能阻塞 WS 收包循环
-            self._executions.pop(session_id, None)
-            self._workflows.pop(session_id, None)
-            if self._tasks.get(session_id) is None:
+            self._runs.detach(session_id, expected=execution)
+            if self._runs.task(session_id) is None:
                 # 后台任务已自然结束（审阅等待阶段）：就地关闭暂停中的执行
                 try:
                     await workflow.cancel(execution, reason="user interrupt")
                 except Exception:
                     pass
-        self._cancel_background_task(session_id)
+        self._runs.cancel(session_id)
         session = self.manager.get(session_id)
         if session is not None and session.status != SessionStatus.DELIVERED:
             self.manager.transition(session_id, SessionStatus.DISCUSSING)
@@ -2187,8 +2144,7 @@ class SessionService:
                 AppError(ErrorCode.NO_ACTIVE_RUN, "会话不存在", hint="刷新页面重新开始").to_event()
             )
             return
-        execution = self._executions.get(session_id)
-        workflow = self._workflows.get(session_id)
+        workflow, execution = self._runs.active(session_id)
         report = self.reports.get(session_id)
         if execution is not None and report is not None and (
             workflow is None or workflow.execution_done()

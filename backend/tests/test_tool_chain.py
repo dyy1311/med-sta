@@ -128,7 +128,7 @@ def service_env(tmp_path):
 async def test_run_chain_rejected_while_busy(service_env) -> None:
     """B4b: 会话忙（任务进行中）时 run_chain 被 SESSION_BUSY 拒绝。"""
     service, session_id = service_env
-    service._busy.add(session_id)
+    service._runs.reserve(session_id)
     sent: list[dict] = []
 
     async def send(message: dict) -> None:

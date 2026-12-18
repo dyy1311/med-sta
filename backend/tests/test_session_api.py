@@ -117,7 +117,7 @@ def test_delete_session_removes_session_and_files(client, session_id, data_root)
     assert session_id not in names
     # 终审修复：会话级旁路状态必须一并清理（否则删除只是从列表消失，内存常驻）
     service = client.app.state.service
-    assert session_id not in service._busy
+    assert not service._runs.busy(session_id)
     assert session_id not in service._requests
     assert session_id not in service._pending_chats
     assert session_id not in service._revision_notes

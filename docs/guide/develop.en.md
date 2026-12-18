@@ -65,3 +65,7 @@ The default `GET /sessions/{sid}/workspace` returns the latest `report` and all 
 4. On full WebSocket replay, send `{"type":"resume","last_seq":0,"history":"compact"}`. Archived review cards skip table and result payloads. Incremental replay stays complete. Merge workspace events newer than `profile_seq`.
 
 Older snapshots rebuild the index once per startup until the next save. New snapshots store short summaries. The files in `reports/` remain necessary for details and exports. Run `python scripts/benchmark_history.py` from the project root with the backend installed.
+
+## Execution and interruption
+
+`session/manager.py` owns the session stage and active table. `session/runs.py` tracks background tasks and workflow handles. A computation may finish while its workflow waits for review. After an immediate restart, the cancelled task can release only its own handles. A follow-up reserves the session before sending progress so two answers cannot start at once. Test changes with `backend/tests/test_realtime.py` and `backend/tests/test_tool_chain.py`.
