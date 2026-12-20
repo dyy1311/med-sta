@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="980" viewBox="0 0 696 656" lang="zh-CN" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">从对话方案到结果交付</title>
+<desc id="desc">实线表示正常交接，虚线表示校验失败或用户提出修正后的返回路径。</desc>
+<rect x="0" y="0" width="696" height="656" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">从对话方案到结果交付</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  06</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">实线表示正常交接，虚线表示校验失败或用户提出修正后的返回路径。</text>
+<rect x="8" y="76" width="680" height="571" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a554-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a554-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<text x="112" y="25" font-size="16" font-weight="700" fill="#086678" text-anchor="middle">研究者</text>
+<text x="340" y="25" font-size="16" font-weight="700" fill="#086678" text-anchor="middle">模型服务</text>
+<text x="568" y="25" font-size="16" font-weight="700" fill="#086678" text-anchor="middle">本机程序</text>
+<rect x="8" y="45" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="71" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">提出分析目标</text>
+<text x="112" y="94" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">确认来源表和列类型</text>
+<rect x="236" y="45" width="208" height="65" rx="8" fill="#dcf3ee"/>
+<text x="340" y="71" font-size="16" font-weight="700" fill="#00675f" text-anchor="middle">拟定方案</text>
+<text x="340" y="94" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">分布统计 → 组间比较</text>
+<rect x="464" y="45" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="568" y="71" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">校验方案</text>
+<text x="568" y="94" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">检查方法、数据列和参数</text>
+<path d="M216 77H234" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M444 77H462" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M568 110V146H340V112" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="454" y="138" font-size="13" font-weight="400" fill="#99521d" text-anchor="middle">校验失败，可修正一次</text>
+<path d="M610 110V187H112V212" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="194" y="176" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">校验通过，返回方案</text>
+<rect x="8" y="214" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="240" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">确认执行</text>
+<text x="112" y="263" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">核对步骤与图表配置</text>
+<rect x="464" y="214" width="208" height="65" rx="8" fill="#133e57"/>
+<text x="568" y="240" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">顺序执行</text>
+<text x="568" y="263" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">逐步返回统计表与图形</text>
+<path d="M216 246H462" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="340" y="236" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">提交已确认的方案</text>
+<rect x="8" y="338" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="364" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">审阅结果</text>
+<text x="112" y="387" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">核查数值、警告与依据</text>
+<rect x="236" y="338" width="208" height="65" rx="8" fill="#dcf3ee"/>
+<text x="340" y="364" font-size="16" font-weight="700" fill="#00675f" text-anchor="middle">可选解读</text>
+<text x="340" y="387" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">依据计算结果生成</text>
+<rect x="464" y="338" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="568" y="364" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">汇总执行报告</text>
+<text x="568" y="387" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">记录成功与失败的步骤</text>
+<path d="M568 279V336" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M464 371H446" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M236 371H218" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M464 354H454V308H112V336" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="296" y="298" font-size="13" font-weight="400" fill="#193d55" text-anchor="middle">直接查看表格与图形</text>
+<rect x="8" y="463" width="208" height="65" rx="8" fill="#133e57"/>
+<text x="112" y="489" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">确认交付</text>
+<text x="112" y="512" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">保留本轮报告</text>
+<path d="M112 403V461" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<rect x="236" y="463" width="208" height="65" rx="8" fill="#fff0da"/>
+<text x="340" y="489" font-size="16" font-weight="700" fill="#92501b" text-anchor="middle">修改方案</text>
+<text x="340" y="512" font-size="13" font-weight="400" fill="#92501b" text-anchor="middle">按审阅意见调整步骤</text>
+<path d="M174 403V435H340V461" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="253" y="428" font-size="13" font-weight="400" fill="#99521d" text-anchor="middle">需要修正</text>
+<path d="M444 495H685V129H650V112" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="559" y="484" font-size="14" font-weight="400" fill="#99521d" text-anchor="middle">返回校验与确认</text>
+</g>
+</svg>

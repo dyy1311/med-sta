@@ -1,6 +1,6 @@
 # MedSta 0.3.2
 
-[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.en.md) · [Contributing](CONTRIBUTING.en.md) · [Architecture](docs/guide/figures/02-architecture.en.svg)
+[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.en.md) · [Contributing](CONTRIBUTING.en.md) · [Visual guide](docs/guide/04-visual-guide.en.md) · [Architecture](docs/guide/figures/02-architecture.en.svg)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.2)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
@@ -27,6 +27,14 @@ One installation supports both modes. Start offline and add a model later withou
 | Draft a plan in chat, generate a Chinese interpretation or ask follow-up questions | Unavailable | Requires a reachable model service |
 
 [Try both modes with the same six-row CSV](docs/guide/02-user-guide.en.md#4-try-both-modes).
+
+## Build a chain from 28 tools
+
+Select **工具装配** (tool builder) to add, edit and reorder steps. In this example, the last row of the six-row CSV appears twice. Remove the duplicate, summarize `value`, then compare groups A and B on the cleaned table. Save the chain as a template to repeat the analysis.
+
+[![Deduplication, summary statistics and group comparison](docs/guide/figures/04-chain.en.svg)](docs/guide/figures/04-chain.en.svg)
+
+[Browse all 28 tools](docs/guide/figures/03-tools.en.svg) · [Reproduce the example](docs/guide/04-visual-guide.en.md) · [How MedSta selects a test](docs/guide/figures/05-tests.en.svg)
 
 ## Run it locally
 

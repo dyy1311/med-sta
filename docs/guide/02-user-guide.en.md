@@ -28,6 +28,8 @@ It is the wrong tool for a confirmatory trial that must be registered in advance
 
 ## 3. What it can do
 
+[Tool map, worked example and test selection](04-visual-guide.en.md)
+
 The tool names below stay aligned with the tool registry in the code. Required fields and allowed charts come from the running `GET /capabilities`.
 
 ### Description and data checks
@@ -41,7 +43,7 @@ The tool names below stay aligned with the tool registry in the code. Required f
 
 ### Comparing continuous groups
 
-- `group_compare`: two groups. The automatic path is Shapiro, then Levene, then t, Welch, or Mann-Whitney. A paired design tests the normality of the differences and falls back to the Wilcoxon signed-rank test
+- `group_compare`: in automatic mode, independent groups use Shapiro–Wilk and a variance F test to choose a pooled t test, Welch’s t test or Mann–Whitney U test. Paired data use the differences to choose a paired t test or Wilcoxon signed-rank test.
 - `one_sample_test`: one-sample t or Wilcoxon, one-sided or two-sided
 - `anova`: several groups, then post-hoc tests (SNK-q by default; also Tukey, Dunnett, LSD, Schéffé, Holm, Bonferroni)
 - `randomized_block_anova`: a randomized block design (two F tests)

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="980" viewBox="0 0 696 656" lang="en" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">From a proposed plan to a reviewed report</title>
+<desc id="desc">Solid arrows show handoffs. Dashed arrows show revisions after validation or review.</desc>
+<rect x="0" y="0" width="696" height="656" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">From a proposed plan to a reviewed report</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  06</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">Solid arrows show handoffs. Dashed arrows show revisions after validation or review.</text>
+<rect x="8" y="76" width="680" height="571" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a554-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a554-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<text x="112" y="25" font-size="15" font-weight="700" fill="#086678" text-anchor="middle">Researcher</text>
+<text x="340" y="25" font-size="15" font-weight="700" fill="#086678" text-anchor="middle">Model service</text>
+<text x="568" y="25" font-size="15" font-weight="700" fill="#086678" text-anchor="middle">Local application</text>
+<rect x="8" y="45" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="71" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Define the question</text>
+<text x="112" y="94" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Check table and types</text>
+<rect x="236" y="45" width="208" height="65" rx="8" fill="#dcf3ee"/>
+<text x="340" y="71" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Draft a plan</text>
+<text x="340" y="94" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Describe, then compare</text>
+<rect x="464" y="45" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="568" y="71" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Validate the plan</text>
+<text x="568" y="94" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Check tools, fields and inputs</text>
+<path d="M216 77H234" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M444 77H462" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M568 110V146H340V112" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="454" y="138" font-size="13" font-weight="400" fill="#99521d" text-anchor="middle">One repair attempt</text>
+<path d="M610 110V187H112V212" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="194" y="176" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">Pass: return plan</text>
+<rect x="8" y="214" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="240" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Approve the run</text>
+<text x="112" y="263" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Check steps and charts</text>
+<rect x="464" y="214" width="208" height="65" rx="8" fill="#133e57"/>
+<text x="568" y="240" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Run steps in order</text>
+<text x="568" y="263" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">Return tables and charts</text>
+<path d="M216 246H462" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="340" y="236" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">Submit approved plan</text>
+<rect x="8" y="338" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="112" y="364" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Review results</text>
+<text x="112" y="387" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Check values and warnings</text>
+<rect x="236" y="338" width="208" height="65" rx="8" fill="#dcf3ee"/>
+<text x="340" y="364" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Optional interpretation</text>
+<text x="340" y="387" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Use computed results</text>
+<rect x="464" y="338" width="208" height="65" rx="8" fill="#e8f4f9"/>
+<text x="568" y="364" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Assemble report</text>
+<text x="568" y="387" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Record success or failure</text>
+<path d="M568 279V336" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M464 371H446" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M236 371H218" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<path d="M464 354H454V308H112V336" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<text x="296" y="298" font-size="13" font-weight="400" fill="#193d55" text-anchor="middle">View tables and charts directly</text>
+<rect x="8" y="463" width="208" height="65" rx="8" fill="#133e57"/>
+<text x="112" y="489" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Accept results</text>
+<text x="112" y="512" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">Keep this report</text>
+<path d="M112 403V461" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a554-0)"/>
+<rect x="236" y="463" width="208" height="65" rx="8" fill="#fff0da"/>
+<text x="340" y="489" font-size="15" font-weight="700" fill="#92501b" text-anchor="middle">Revise the plan</text>
+<text x="340" y="512" font-size="13" font-weight="400" fill="#92501b" text-anchor="middle">Apply review feedback</text>
+<path d="M174 403V435H340V461" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="253" y="428" font-size="13" font-weight="400" fill="#99521d" text-anchor="middle">Revise</text>
+<path d="M444 495H685V129H650V112" stroke="#a45b23" fill="none" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a554-1)"/>
+<text x="559" y="484" font-size="14" font-weight="400" fill="#99521d" text-anchor="middle">Recheck and confirm</text>
+</g>
+</svg>

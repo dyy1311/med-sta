@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="843" viewBox="0 0 696 564" lang="zh-CN" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">两组比较如何自动选择检验</title>
+<desc id="desc">连续变量的常规路径。手动指定检验时不自动改选。</desc>
+<rect x="0" y="0" width="696" height="564" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">两组比较如何自动选择检验</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  05</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">连续变量的常规路径。手动指定检验时不自动改选。</text>
+<rect x="8" y="76" width="680" height="479" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a462-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a462-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<rect x="178" y="5" width="340" height="65" rx="8" fill="#133e57"/>
+<text x="348" y="31" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">两组比较　 /　自动模式</text>
+<text x="348" y="54" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">根据研究设计选择独立样本或配对样本</text>
+<path d="M348 70V88H170V108" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M348 88H526V108" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<rect x="6" y="110" width="328" height="65" rx="8" fill="#e8f4f9"/>
+<text x="170" y="136" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">独立样本</text>
+<text x="170" y="159" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">逐组做 Shapiro–Wilk，另做方差 F 检验</text>
+<rect x="362" y="110" width="328" height="65" rx="8" fill="#dcf3ee"/>
+<text x="526" y="136" font-size="16" font-weight="700" fill="#00675f" text-anchor="middle">配对样本</text>
+<text x="526" y="159" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">按组内行序对齐，任一侧缺失则整对剔除</text>
+<path d="M170 175V199" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M526 175V199" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<rect x="6" y="201" width="328" height="65" rx="8" fill="#e8f4f9"/>
+<text x="170" y="227" font-size="16" font-weight="700" fill="#1a577d" text-anchor="middle">两组正态性检验均通过？</text>
+<text x="170" y="250" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">每组 n ≥ 3 且各组 p > 0.05</text>
+<rect x="362" y="201" width="328" height="65" rx="8" fill="#dcf3ee"/>
+<text x="526" y="227" font-size="16" font-weight="700" fill="#00675f" text-anchor="middle">配对差值正态性检验通过？</text>
+<text x="526" y="250" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">至少 3 对且 p > 0.05，不检查方差齐性</text>
+<path d="M170 266V284H22V315H40" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M22 315V371H40" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M22 371V427H40" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M526 266V284H378V315H396" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<path d="M378 315V371H396" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a462-0)"/>
+<rect x="42" y="293" width="292" height="50" rx="7" fill="#f0f5f8"/>
+<text x="188" y="310" font-size="12.5" font-weight="400" fill="#44627a" text-anchor="middle">否</text>
+<text x="188" y="331" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Mann–Whitney U 检验</text>
+<rect x="42" y="349" width="292" height="50" rx="7" fill="#f0f5f8"/>
+<text x="188" y="366" font-size="12.5" font-weight="400" fill="#44627a" text-anchor="middle">是，方差 F 检验 p > 0.10</text>
+<text x="188" y="387" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">独立样本 t 检验</text>
+<rect x="42" y="405" width="292" height="50" rx="7" fill="#f0f5f8"/>
+<text x="188" y="422" font-size="12.5" font-weight="400" fill="#44627a" text-anchor="middle">是，方差 F 检验 p ≤ 0.10</text>
+<text x="188" y="443" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Welch t 检验</text>
+<rect x="398" y="293" width="292" height="50" rx="7" fill="#f0f5f8"/>
+<text x="544" y="310" font-size="12.5" font-weight="400" fill="#44627a" text-anchor="middle">是</text>
+<text x="544" y="331" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">配对 t 检验</text>
+<rect x="398" y="349" width="292" height="50" rx="7" fill="#f0f5f8"/>
+<text x="544" y="366" font-size="12.5" font-weight="400" fill="#44627a" text-anchor="middle">否</text>
+<text x="544" y="387" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Wilcoxon 符号秩检验</text>
+<text x="545" y="428" font-size="14" font-weight="400" fill="#98521b" text-anchor="middle">不足 2 对完整配对时，该步报错。</text>
+</g>
+</svg>

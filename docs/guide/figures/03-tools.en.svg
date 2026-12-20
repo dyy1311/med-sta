@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1248" viewBox="0 0 696 835" lang="en" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">28 tools for building an analysis</title>
+<desc id="desc">Grouped by menu category. Green labels mark tools that can pass a new table to the next step.</desc>
+<rect x="0" y="0" width="696" height="835" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">28 tools for building an analysis</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  03</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">Grouped by menu category. Green labels mark tools that can pass a new table to the next step.</text>
+<rect x="16" y="85" width="324" height="32" rx="6" fill="#10384e"/>
+<text x="28" y="107" font-size="15" font-weight="700" fill="white" text-anchor="start">Descriptions and checks</text>
+<text x="326" y="107" font-size="15" font-weight="700" fill="#8fe4d7" text-anchor="end">8</text>
+<rect x="16" y="119" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="137" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Summary statistics</text>
+<text x="28" y="159" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">describe</text>
+<rect x="16" y="166" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="184" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Distribution-based summaries</text>
+<text x="28" y="206" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">descriptive_stats</text>
+<rect x="16" y="213" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="231" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Medical reference intervals</text>
+<text x="28" y="253" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">reference_range</text>
+<rect x="16" y="260" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="278" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Missing data report</text>
+<text x="28" y="300" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">missing_report</text>
+<rect x="16" y="307" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="325" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Imputation</text>
+<text x="28" y="347" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">impute</text>
+<rect x="240" y="313" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="328" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="16" y="354" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="372" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Normality test</text>
+<text x="28" y="394" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">normality_test</text>
+<rect x="16" y="401" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="419" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Levene’s test</text>
+<text x="28" y="441" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">levene_test</text>
+<rect x="16" y="448" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="466" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Grouped summary table</text>
+<text x="28" y="488" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">aggregate_table</text>
+<rect x="16" y="504" width="324" height="32" rx="6" fill="#10384e"/>
+<text x="28" y="526" font-size="15" font-weight="700" fill="white" text-anchor="start">Data cleaning</text>
+<text x="326" y="526" font-size="15" font-weight="700" fill="#8fe4d7" text-anchor="end">6</text>
+<rect x="16" y="538" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="556" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Remove duplicate rows</text>
+<text x="28" y="578" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">dedupe</text>
+<rect x="240" y="544" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="559" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="16" y="585" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="603" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Filter rows</text>
+<text x="28" y="625" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">filter_rows</text>
+<rect x="240" y="591" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="606" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="16" y="632" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="650" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Standardize values</text>
+<text x="28" y="672" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">standardize</text>
+<rect x="240" y="638" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="653" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="16" y="679" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="697" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Bin continuous values</text>
+<text x="28" y="719" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">bin_column</text>
+<rect x="240" y="685" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="700" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="16" y="726" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="744" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Outlier report</text>
+<text x="28" y="766" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">outlier_report</text>
+<rect x="16" y="773" width="324" height="46" rx="0" fill="#ffffff"/>
+<text x="28" y="791" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Winsorize values</text>
+<text x="28" y="813" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">winsorize</text>
+<rect x="240" y="779" width="90" height="21" rx="6" fill="#ccefe7"/>
+<text x="285" y="794" font-size="12" font-weight="700" fill="#00675f" text-anchor="middle">New table</text>
+<rect x="356" y="85" width="324" height="32" rx="6" fill="#10384e"/>
+<text x="368" y="107" font-size="15" font-weight="700" fill="white" text-anchor="start">Group comparisons</text>
+<text x="666" y="107" font-size="15" font-weight="700" fill="#8fe4d7" text-anchor="end">9</text>
+<rect x="356" y="119" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="137" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">One-sample test</text>
+<text x="368" y="156" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">one_sample_test</text>
+<rect x="356" y="163" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="181" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Two-group comparison</text>
+<text x="368" y="200" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">group_compare</text>
+<rect x="356" y="207" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="225" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Multiple-group comparison</text>
+<text x="368" y="244" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">anova</text>
+<rect x="356" y="251" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="269" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Randomized block ANOVA</text>
+<text x="368" y="288" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">randomized_block_anova</text>
+<rect x="356" y="295" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="313" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Chi-square test</text>
+<text x="368" y="332" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">chi_square</text>
+<rect x="356" y="339" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="357" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Factorial ANOVA</text>
+<text x="368" y="376" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">factorial_anova</text>
+<rect x="356" y="383" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="401" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Repeated measures ANOVA</text>
+<text x="368" y="420" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">repeated_measures_anova</text>
+<rect x="356" y="427" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="445" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">McNemar’s test</text>
+<text x="368" y="464" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">mcnemar_test</text>
+<rect x="356" y="471" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="489" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Survival analysis</text>
+<text x="368" y="508" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">survival_analysis</text>
+<rect x="356" y="524" width="324" height="32" rx="6" fill="#10384e"/>
+<text x="368" y="546" font-size="15" font-weight="700" fill="white" text-anchor="start">Association and prediction</text>
+<text x="666" y="546" font-size="15" font-weight="700" fill="#8fe4d7" text-anchor="end">4</text>
+<rect x="356" y="558" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="576" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Correlation</text>
+<text x="368" y="595" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">correlation</text>
+<rect x="356" y="602" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="620" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Linear regression</text>
+<text x="368" y="639" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">regression</text>
+<rect x="356" y="646" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="664" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Logistic regression</text>
+<text x="368" y="683" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">logistic_regression</text>
+<rect x="356" y="690" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="708" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Time series forecast</text>
+<text x="368" y="727" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">timeseries_forecast</text>
+<rect x="356" y="743" width="324" height="32" rx="6" fill="#10384e"/>
+<text x="368" y="765" font-size="15" font-weight="700" fill="white" text-anchor="start">Study design</text>
+<text x="666" y="765" font-size="15" font-weight="700" fill="#8fe4d7" text-anchor="end">1</text>
+<rect x="356" y="777" width="324" height="43" rx="0" fill="#ffffff"/>
+<text x="368" y="795" font-size="14.6" font-weight="600" fill="#17374d" text-anchor="start">Sample size and power</text>
+<text x="368" y="814" font-size="12.7" font-weight="400" fill="#465f75" text-anchor="start">sample_size</text>
+</svg>

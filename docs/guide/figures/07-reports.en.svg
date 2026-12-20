@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="773" viewBox="0 0 696 517" lang="en" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">Trace a report back to its source</title>
+<desc id="desc">Two analyses run in one session. A and B label the outputs in this example.</desc>
+<rect x="0" y="0" width="696" height="517" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">Trace a report back to its source</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  07</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">Two analyses run in one session. A and B label the outputs in this example.</text>
+<rect x="8" y="76" width="680" height="432" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a415-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a415-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<text x="348" y="26" font-size="17" font-weight="700" fill="#154d69" text-anchor="middle">One session  /  Each report retains its source</text>
+<rect x="12" y="49" width="186" height="65" rx="8" fill="#e8f4f9"/>
+<text x="105" y="75" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">first.csv</text>
+<text x="105" y="98" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Select value</text>
+<rect x="255" y="49" width="186" height="65" rx="8" fill="#dcf3ee"/>
+<text x="348" y="75" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">First report</text>
+<text x="348" y="98" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Source table and plan</text>
+<rect x="498" y="49" width="186" height="65" rx="8" fill="#dcf3ee"/>
+<text x="591" y="75" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Result A</text>
+<text x="591" y="98" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Table and plot for value</text>
+<rect x="12" y="155" width="186" height="65" rx="8" fill="#e8f4f9"/>
+<text x="105" y="181" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">second.csv</text>
+<text x="105" y="204" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Select age</text>
+<rect x="255" y="155" width="186" height="65" rx="8" fill="#e8f4f9"/>
+<text x="348" y="181" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Second report</text>
+<text x="348" y="204" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">A distinct report ID</text>
+<rect x="498" y="155" width="186" height="65" rx="8" fill="#e8f4f9"/>
+<text x="591" y="181" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">Result B</text>
+<text x="591" y="204" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Table and plot for age</text>
+<path d="M198 81H253" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<path d="M441 81H496" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<path d="M198 187H253" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<path d="M441 187H496" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<path d="M105 114V153" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<text x="133" y="140" font-size="13" font-weight="400" fill="#193d55" text-anchor="middle">Switch</text>
+<path d="M12 247H684" stroke="#9cbcca" stroke-dasharray="6 4"/>
+<text x="348" y="279" font-size="17" font-weight="700" fill="#154d69" text-anchor="middle">After a restart  /  Retrieve a report by ID</text>
+<rect x="12" y="302" width="186" height="65" rx="8" fill="#133e57"/>
+<text x="105" y="328" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Request report 1</text>
+<text x="105" y="351" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">Send the first report ID</text>
+<rect x="255" y="302" width="186" height="65" rx="8" fill="#dcf3ee"/>
+<text x="348" y="328" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Read the archive</text>
+<text x="348" y="351" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Match first.csv</text>
+<rect x="498" y="302" width="186" height="65" rx="8" fill="#dcf3ee"/>
+<text x="591" y="328" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">Return result A</text>
+<text x="591" y="351" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Check column and chart</text>
+<path d="M198 334H253" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<path d="M441 334H496" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a415-0)"/>
+<text x="348" y="398" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">In this example, omitting the report ID returns the most recent result, B.</text>
+</g>
+</svg>

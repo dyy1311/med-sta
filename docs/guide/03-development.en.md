@@ -8,6 +8,8 @@ Use the architecture diagram to locate a module, then run the checks for the aff
 
 The arrows show which capabilities support each layer. For a step-by-step user journey, see the [project overview](figures/01-workflow.en.svg).
 
+[Plan review, report provenance and upload timing](04-visual-guide.en.md)
+
 ## Responsibilities and data flow
 
 The [session service](../../backend/src/medsta/session/service.py) coordinates a session. The [registry](../../backend/src/medsta/stats/registry.py) defines tools, parameters and charts. Keep both [English](02-user-guide.en.md) and [Chinese](02-user-guide.md) catalogs aligned when adding tools.

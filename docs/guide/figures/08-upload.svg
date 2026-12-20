@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="519" viewBox="0 0 696 347" lang="zh-CN" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">新建会话后立即上传</title>
+<desc id="desc">文件先选定，上传请求等新会话编号返回后再发送。</desc>
+<rect x="0" y="0" width="696" height="347" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">新建会话后立即上传</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  08</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">文件先选定，上传请求等新会话编号返回后再发送。</text>
+<rect x="8" y="76" width="680" height="262" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a245-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a245-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<text x="104" y="24" font-size="16" font-weight="700" fill="#075c70" text-anchor="middle">浏览器</text>
+<path d="M104 37V235" stroke="#9ab7c2" stroke-dasharray="5 4"/>
+<text x="348" y="24" font-size="16" font-weight="700" fill="#075c70" text-anchor="middle">会话服务</text>
+<path d="M348 37V235" stroke="#9ab7c2" stroke-dasharray="5 4"/>
+<text x="592" y="24" font-size="16" font-weight="700" fill="#075c70" text-anchor="middle">上传接口</text>
+<path d="M592 37V235" stroke="#9ab7c2" stroke-dasharray="5 4"/>
+<path d="M104 70H346" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a245-0)"/>
+<text x="226" y="60" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">请求新建会话</text>
+<rect x="10" y="85" width="188" height="65" rx="8" fill="#fff0da"/>
+<text x="104" y="111" font-size="16" font-weight="700" fill="#92501b" text-anchor="middle">用户已选择文件</text>
+<text x="104" y="134" font-size="13" font-weight="400" fill="#92501b" text-anchor="middle">等待新会话创建完成</text>
+<path d="M348 170H106" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a245-0)"/>
+<text x="267" y="160" font-size="14" font-weight="400" fill="#193d55" text-anchor="middle">返回新会话编号</text>
+<path d="M104 221H590" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a245-0)"/>
+<text x="348" y="211" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">使用新会话编号上传，每个文件只发送一次</text>
+</g>
+</svg>

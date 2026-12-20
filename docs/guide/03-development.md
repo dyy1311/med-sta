@@ -8,6 +8,8 @@
 
 箭头表示下层提供的能力。用户操作顺序见[项目说明图](figures/01-workflow.svg)。
 
+[方案审阅、报告溯源与上传时序图](04-visual-guide.md)
+
 ## 模块职责和数据流
 
 [会话服务](../../backend/src/medsta/session/service.py)协调每次分析。[工具注册表](../../backend/src/medsta/stats/registry.py)定义工具、参数和图表。增加工具时同步更新[中文](02-user-guide.md)和[英文](02-user-guide.en.md)能力清单。

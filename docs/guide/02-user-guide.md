@@ -28,6 +28,8 @@ MedSta 让你在同一个工作区选择方法、计算、作图和审阅结果�
 
 ## 3. 能力矩阵
 
+[工具图谱、编排示例与检验选择](04-visual-guide.md)
+
 下面列出的工具名与代码注册表一致。必填字段和允许的图表以运行中的 `GET /capabilities` 为准。
 
 ### 描述与质检
@@ -42,7 +44,7 @@ MedSta 让你在同一个工作区选择方法、计算、作图和审阅结果�
 
 ### 组间比较（连续变量）
 
-- `group_compare`：两组比较，自动走 Shapiro → Levene → t / Welch / Mann-Whitney，
+- `group_compare`：自动模式下，独立两组按 Shapiro–Wilk 和方差 F 检验结果选择等方差 t 检验、Welch t 检验或 Mann–Whitney U 检验。配对时按差值的正态性选择配对 t 检验或 Wilcoxon 符号秩检验。
   配对设计对**差值**做正态性检验并降级为 Wilcoxon 符号秩
 - `one_sample_test`：单样本 t / Wilcoxon，可设单双侧
 - `anova`：多组比较 + 事后（SNK-q 默认，Tukey / Dunnett / LSD / Schéffé / Holm / Bonferroni）

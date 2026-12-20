@@ -1,6 +1,6 @@
 # MedSta 0.3.2
 
-[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [技术架构](docs/guide/figures/02-architecture.svg)
+[English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [工具与流程图解](docs/guide/04-visual-guide.md) · [技术架构](docs/guide/figures/02-architecture.svg)
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.2)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
@@ -27,6 +27,14 @@ MedSta 适用于探索性分析。当前不支持多表联合建模、训练深�
 | 对话拟定方案、自动生成中文解读、交付后追问 | 不提供 | 需连接可用的模型服务 |
 
 [用同一份六行样例体验两种模式](docs/guide/02-user-guide.md#4-两种模式实操)。
+
+## 用 28 项工具编排工作链
+
+在「工具装配」里可以添加、编辑和调整步骤顺序。下图在六行样例末尾重复添加了最后一行。先去重，再用清洗后的表计算 `value` 的描述统计并比较 A、B 两组。保存为模板后，可以重复执行这套分析。
+
+[![整行去重、描述性统计与两组比较](docs/guide/figures/04-chain.svg)](docs/guide/figures/04-chain.svg)
+
+[查看 28 项工具](docs/guide/figures/03-tools.svg) · [复现三步工作链](docs/guide/04-visual-guide.md) · [查看两组比较的检验选择](docs/guide/figures/05-tests.svg)
 
 ## 在本机运行
 

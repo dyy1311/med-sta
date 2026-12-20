@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="454" viewBox="0 0 696 304" lang="en" role="img" aria-labelledby="title desc" font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">Remove duplicates before comparing groups</title>
+<desc id="desc">The sample contains one duplicate. Each step shows its output below.</desc>
+<rect x="0" y="0" width="696" height="304" rx="13" fill="#f2f7fa"/>
+<text x="19" y="36" font-size="23" font-weight="700" fill="#17374d" text-anchor="start">Remove duplicates before comparing groups</text>
+<text x="676" y="34" font-size="14" font-weight="700" fill="#006a78" text-anchor="end">MedSta  /  04</text>
+<text x="19" y="62" font-size="13.5" font-weight="400" fill="#365269" text-anchor="start">The sample contains one duplicate. Each step shows its output below.</text>
+<rect x="8" y="76" width="680" height="219" rx="10" fill="white"/>
+<g transform="translate(12 84) scale(.966)">
+<defs>
+<marker id="a202-0" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#467184"/>
+</marker>
+<marker id="a202-1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+<path d="M0 0L7 3.5L0 7Z" fill="#a45b23"/>
+</marker>
+</defs>
+<rect x="4" y="9" width="206" height="65" rx="8" fill="#dcf3ee"/>
+<text x="107" y="35" font-size="15" font-weight="700" fill="#00675f" text-anchor="middle">01  Remove duplicates</text>
+<text x="107" y="58" font-size="13" font-weight="400" fill="#00675f" text-anchor="middle">Keep the first identical row</text>
+<rect x="245" y="9" width="206" height="65" rx="8" fill="#e8f4f9"/>
+<text x="348" y="35" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">02  Describe</text>
+<text x="348" y="58" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Column: value</text>
+<rect x="486" y="9" width="206" height="65" rx="8" fill="#e8f4f9"/>
+<text x="589" y="35" font-size="15" font-weight="700" fill="#1a577d" text-anchor="middle">03  Compare groups</text>
+<text x="589" y="58" font-size="13" font-weight="400" fill="#1a577d" text-anchor="middle">Compare value by group</text>
+<path d="M210 41H243" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a202-0)"/>
+<path d="M451 41H484" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a202-0)"/>
+<path d="M107 74v36" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a202-0)"/>
+<path d="M348 74v36" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a202-0)"/>
+<path d="M589 74v36" stroke="#467184" fill="none" stroke-width="1.8" stroke-dasharray="none" marker-end="url(#a202-0)"/>
+<rect x="4" y="113" width="206" height="65" rx="8" fill="#133e57"/>
+<text x="107" y="139" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">7 rows → 6 rows</text>
+<text x="107" y="162" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">1 duplicate removed</text>
+<rect x="245" y="113" width="206" height="65" rx="8" fill="#133e57"/>
+<text x="348" y="139" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Mean 4.0</text>
+<text x="348" y="162" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">6 observations, sum 24</text>
+<rect x="486" y="113" width="206" height="65" rx="8" fill="#133e57"/>
+<text x="589" y="139" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Difference −3.0</text>
+<text x="589" y="162" font-size="13" font-weight="400" fill="#fff" text-anchor="middle">Means: A 2.5, B 5.5</text>
+</g>
+</svg>
