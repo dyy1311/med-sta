@@ -1,0 +1,130 @@
+"""分析结果导出：可视化表格 → CSV / Excel / JSON；图表 → PNG / JPG / PDF / TIF。"""
+from __future__ import annotations
+
+import io
+import json
+import pathlib
+import tempfile
+from urllib.parse import quote
+
+import pandas as pd
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+router = APIRouter()
+
+_IMAGE_MEDIA_TYPES = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "pdf": "application/pdf",
+    "tif": "image/tiff",
+}
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def _sanitize_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """阻断电子表格公式注入：文本单元格以 = + - @ 开头时加 ' 前缀。
+
+    数值单元格（含负数）保持原样；CSV 与 XLSX 共用，防止 Excel 打开导出件时执行公式。
+    """
+    sanitized = frame.copy()
+    for column in sanitized.columns:
+        sanitized[column] = [
+            f"'{value}"
+            if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES)
+            else value
+            for value in sanitized[column]
+        ]
+    return sanitized
+
+
+@router.get("/export/{session_id}/{step_index}")
+def export_step(
+    session_id: str,
+    step_index: int,
+    request: Request,
+    format: str = "csv",
+    report_id: str | None = None,
+):
+    service = request.app.state.service
+    report, data, plan = service.export_source(session_id, report_id)
+    report_steps = (report or {}).get("steps") or []
+    # 负数下标会让 Python 静默导出别的步骤：显式拒绝
+    if report is None and report_id:
+        raise HTTPException(status_code=404, detail="历史报告不可用，请确认编号或在原表重新分析")
+    if report is None or step_index < 0 or step_index >= len(report_steps):
+        raise HTTPException(status_code=404, detail="执行报告不存在")
+    step = report["steps"][step_index]
+    if format in _IMAGE_MEDIA_TYPES:
+        if data is None or plan is None or step_index >= len(plan.steps):
+            raise HTTPException(status_code=404, detail="缺少报告来源，请使用原工作表重新分析")
+        plan_step = plan.steps[step_index]
+        if plan_step.chart_type == "none" or not step.get("artifact"):
+            raise HTTPException(status_code=404, detail="该步骤无可导出的图表")
+        from medsta.stats.plotting import render_chart
+
+        # 按执行时的输入重绘。清洗和插补产生的中间文件也只能写到临时目录。
+        with tempfile.TemporaryDirectory() as temp:
+            directory = pathlib.Path(temp)
+            frame = service.input_frame(plan, data.df, step_index)
+            path = render_chart(
+                frame, plan_step, directory, step_index,
+                result=step.get("result", {}), image_format=format,
+            )
+            return Response(
+                content=path.read_bytes(),
+                media_type=_IMAGE_MEDIA_TYPES[format],
+                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(path.name)}"},
+            )
+
+    table = step.get("table")
+    if not table:
+        raise HTTPException(status_code=404, detail="该步骤无可导出的表格")
+
+    safe_title = step.get("title", f"step_{step_index}").replace("/", "_")[:40]
+
+    if format == "json":
+        # JSON 硬要求：分析数据以原始 JSON 输出（result + table + meta），前端不直接展示 JSON
+        payload = {
+            "meta": {
+                "session_id": session_id,
+                "step_index": step_index,
+                "tool": step.get("method"),
+                "title": step.get("title"),
+                "status": step.get("status"),
+                "report_id": report_id or (report.get("report_id") if isinstance(report, dict) else None),
+            },
+            "table": table,
+            "result": step.get("result", {}),
+        }
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False, allow_nan=False, default=str),
+            media_type="application/json; charset=utf-8",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{safe_title}.json')}"
+            },
+        )
+
+    frame = _sanitize_frame(pd.DataFrame(table["rows"], columns=table["columns"]))
+    if format == "csv":
+        content = frame.to_csv(index=False).encode("utf-8-sig")
+        media = "text/csv; charset=utf-8"
+        filename = f'{safe_title}.csv'
+    elif format == "xlsx":
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            frame.to_excel(writer, index=False, sheet_name="result")
+        content = buffer.getvalue()
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        filename = f"{safe_title}.xlsx"
+    else:
+        raise HTTPException(status_code=400, detail=f"不支持的导出格式：{format}")
+
+    return Response(
+        content=content,
+        media_type=media,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+        },
+    )

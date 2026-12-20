@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="814" viewBox="0 0 1040 814" lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">MedSta 技术架构</title>
+<desc id="desc">从下向上阅读。箭头表示下层为上层提供的能力。</desc>
+<defs>
+  <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#537282"/></marker>
+  <style>text{font-family:Arial,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}</style>
+</defs>
+<rect x="0" y="0" width="1040" height="814" rx="22" fill="#f1f6f7" stroke="none" stroke-width="1.5"/>
+<rect x="32" y="27" width="54" height="54" rx="13" fill="#00685b" stroke="none" stroke-width="1.5"/>
+<rect x="44" y="54" width="7" height="15" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<rect x="55" y="38" width="7" height="31" rx="3" fill="#96f1cc" stroke="none" stroke-width="1.5"/>
+<rect x="66" y="46" width="7" height="23" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<text x="104" y="52" font-weight="700" font-size="30" fill="#102d42" text-anchor="start" data-max="710">MedSta 技术架构</text>
+<text x="104" y="81" font-weight="400" font-size="18" fill="#385667" text-anchor="start" data-max="890">从下向上阅读。箭头表示下层为上层提供的能力。</text>
+<text x="1006" y="47" font-weight="700" font-size="18" fill="#00685b" text-anchor="end" data-max="190">MedSta   /   02</text>
+<rect x="32" y="106" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="145" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">浏览器工作台</text>
+<text x="56" y="176" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">React   /   TypeScript</text>
+<text x="364" y="145" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">会话与审阅卡   ·   数据画像与报告   ·   工具装配</text>
+<text x="364" y="175" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">用户确认类型、方案和交付，按原表与轮次选择报告。</text>
+<path d="M520 240V203" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="240" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="279" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">服务接口</text>
+<text x="56" y="310" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">FastAPI   /   WebSocket</text>
+<text x="364" y="279" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">HTTP 负责登录、上传、切表、模板和导出。</text>
+<text x="364" y="309" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">WebSocket 接收操作、推送进度和结果，按序号回放。</text>
+<path d="M520 374V337" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="374" width="976" height="94" rx="15" fill="#102d42" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="413" font-weight="700" font-size="24" fill="#ffffff" text-anchor="start" data-max="296">会话与任务</text>
+<text x="56" y="444" font-weight="600" font-size="18" fill="#98f0d3" text-anchor="start" data-max="296">SessionService</text>
+<text x="364" y="413" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">绑定用户、来源表和执行方案，管理中断和重连。</text>
+<text x="364" y="443" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">按报告编号读取历史，向在线连接发送后台任务结果。</text>
+<path d="M188 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M520 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M852 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="514" width="312" height="230" rx="15" fill="#e2f4ee" stroke="#b5dfd1" stroke-width="1.5"/>
+<text x="54" y="550" font-weight="700" font-size="23" fill="#00685b" text-anchor="start" data-max="268">本机计算</text>
+<text x="54" y="580" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="268">Agently TriggerFlow</text>
+<text x="54" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">注册表校验方法与参数</text>
+<text x="54" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Python 执行清洗和统计</text>
+<text x="54" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">逐步返回结果与图表</text>
+<text x="54" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">等待交付或修正</text>
+<rect x="364" y="514" width="312" height="230" rx="15" fill="#e2f4ee" stroke="#b5dfd1" stroke-width="1.5"/>
+<text x="386" y="550" font-weight="700" font-size="23" fill="#00685b" text-anchor="start" data-max="268">会话存储</text>
+<text x="386" y="580" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="268">本机文件与记录</text>
+<text x="386" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">数据文件与工作区快照</text>
+<text x="386" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">事件日志与报告归档</text>
+<text x="386" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">图表和共享模板</text>
+<text x="386" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Agently LocalRecordStore</text>
+<rect x="696" y="514" width="312" height="230" rx="15" fill="#f6f1fd" stroke="#d8caec" stroke-width="1.5"/>
+<text x="718" y="550" font-weight="700" font-size="23" fill="#674399" text-anchor="start" data-max="268">可选模型服务</text>
+<text x="718" y="580" font-weight="600" font-size="18" fill="#674399" text-anchor="start" data-max="268">Agently ModelRequest</text>
+<text x="718" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">列类型建议与模板匹配</text>
+<text x="718" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">提出或修正分析方案</text>
+<text x="718" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">依据计算结果解读与答疑</text>
+<text x="718" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">由程序校验结构化输出</text>
+<text x="520" y="786" font-weight="600" font-size="18" fill="#00685b" text-anchor="middle" data-max="974">手动装配可离线运行。模型服务可部署在本机，也可通过配置连接远端。</text>
+</svg>
