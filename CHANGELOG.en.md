@@ -2,6 +2,12 @@
 
 [中文](CHANGELOG.md) · [Install and run](README.en.md)
 
+## 0.3.2 · 2026-12-20
+
+- An immediate upload waits for the new session to open. The file can no longer land in the previous empty session or trigger its table selection dialog.
+- Dropping a file onto the chat upload area sends it once. When dropping several files, the app binds the first table before asking where to put the others.
+- If you imported files in quick succession or dropped several at once in an older build, check the session and selected table. Rerun any analysis that used the wrong table.
+
 ## 0.3.1 · 2026-12-20
 
 - An empty or invalid `LLM_TIMEOUT` defaults to 120 seconds so the application can start.
