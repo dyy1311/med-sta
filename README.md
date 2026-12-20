@@ -1,8 +1,8 @@
-# MedSta 0.3.1
+# MedSta 0.3.2
 
 [English](README.en.md) · [文档地图](docs/guide/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [技术架构](docs/guide/figures/02-architecture.svg)
 
-[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.1)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
+[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.2)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
 MedSta 是一款在本机运行的统计分析工具，界面和自动解读使用中文。上传 CSV 或 Excel 后，你可以自己装配分析步骤，也可以用对话生成方案并逐项确认。Python 程序计算统计量，生成表格和图形。选择对话路径时，还可以根据计算结果生成中文解读。
 
@@ -35,7 +35,7 @@ MedSta 适用于探索性分析。当前不支持多表联合建模、训练深�
 以下命令使用 Bash，Windows 用户可在 WSL 中运行。首次下载项目和安装 Python、Node.js 依赖通常需要联网。安装完成后，离线模式可在断网环境中运行。
 
 ```bash
-git clone --single-branch --branch release/v0.3.1 https://github.com/dyy1311/med-sta.git
+git clone --single-branch --branch release/v0.3.2 https://github.com/dyy1311/med-sta.git
 cd med-sta
 
 python3 -m venv .venv

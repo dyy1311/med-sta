@@ -1,5 +1,6 @@
 import { clearReports, restoreReports, upsertReport } from "./workspace/reportHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, Boxes, CloudUpload, MessagesSquare, Wrench } from "lucide-react";
 import { COLUMN_TYPE_LABELS } from "./types";
@@ -886,9 +887,12 @@ function Workbench({ resetLogin }: { resetLogin: () => void }) {
       setTimeout(() => setBindingBanner(null), 6000);
       return null;
     }
-    setChatSessions((prev) => [...prev, { sessionId: session_id, datasetId: null, name }]);
-    setActiveChatId(session_id);
-    setBindingBanner(`新会话已创建，当前绑定表格：${name}`);
+    // 完成创建前先切换上传目标，避免下一次文件选择仍从旧会话读取绑定。
+    flushSync(() => {
+      setChatSessions((prev) => [...prev, { sessionId: session_id, datasetId: null, name }]);
+      setActiveChatId(session_id);
+      setBindingBanner(`新会话已创建，当前绑定表格：${name}`);
+    });
     setTimeout(() => setBindingBanner(null), 4000);
     return session_id;
   };
@@ -1006,6 +1010,11 @@ function Workbench({ resetLogin }: { resetLogin: () => void }) {
   const pendingQueueRef = useRef<{ file: File; resolve: () => void }[]>([]);
 
   const requestUpload = (file: File): Promise<void> => {
+    if (creatingSession.current) {
+      return creatingSession.current.then((sessionId) =>
+        sessionId ? handleUpload(file, { sessionId }) : undefined
+      );
+    }
     const current = chatSessionsRef.current.find((c) => c.sessionId === activeChatIdResolved);
     if (!current?.datasetId) return handleUpload(file);
     // 已绑定：挂起等待用户选择，Promise 让 useFileDrop 的顺序处理真正生效
@@ -1052,15 +1061,17 @@ function Workbench({ resetLogin }: { resetLogin: () => void }) {
         sid = created;
       }
       if (!sid) return; // 类型收窄：上述分支已保证 sid 必有值
-      const becameActive = !occupied; // 后端只为「首个数据集」自动激活
+      const becameActive = !occupied || Boolean(target?.forceNew);
       const result = await uploadData(sid, file);
-      handleEvent(sid, {
+      // 拖放队列会立即处理下一个文件，此时必须已能读到首张表的绑定。
+      const owner = sid;
+      flushSync(() => handleEvent(owner, {
         type: "data_profile",
         dataset_id: result.dataset_id,
         name: file.name,
         profile: result.profile as TableProfile,
         active: becameActive,
-      });
+      }));
     } catch (error) {
       // 上传失败必须可见：走统一错误卡，避免只写 console 后界面无反馈
       const detail = error instanceof Error ? error.message : String(error);

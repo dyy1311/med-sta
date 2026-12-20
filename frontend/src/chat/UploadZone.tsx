@@ -33,11 +33,8 @@ export default function UploadZone({ uploaded, onUpload }: Props) {
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        void handleFile(e.dataTransfer.files?.[0]);
-      }}
+      // useFileDrop handles the entire batch once at window level.
+      onDrop={() => setDragging(false)}
       className={`rounded-xl border-2 border-dashed p-5 text-center transition-all duration-200 ${
         dragging
           ? "border-primary bg-primary/5 scale-[1.01]"

@@ -1,8 +1,8 @@
-# MedSta 0.3.1
+# MedSta 0.3.2
 
 [中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.en.md) · [Contributing](CONTRIBUTING.en.md) · [Architecture](docs/guide/figures/02-architecture.en.svg)
 
-[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.1)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
+[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.2)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
 MedSta is a local web app for statistical analysis. The interface and generated interpretations are in Chinese. This guide pairs button labels with their English meanings. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
 
@@ -35,7 +35,7 @@ You need Python 3.10 or newer (continuous integration uses 3.12) and Node.js 22.
 The commands below use Bash. On Windows, run them in WSL. Downloading the project and installing Python and Node.js dependencies normally requires internet access. Once installed, the offline workflow runs without internet access.
 
 ```bash
-git clone --single-branch --branch release/v0.3.1 https://github.com/dyy1311/med-sta.git
+git clone --single-branch --branch release/v0.3.2 https://github.com/dyy1311/med-sta.git
 cd med-sta
 
 python3 -m venv .venv
