@@ -231,6 +231,10 @@ describe("ChartCard", () => {
       "href",
       "/export/s1/0?format=xlsx&report_id=abc12345"
     );
+    expect(screen.getByRole("link", { name: "导出报告" })).toHaveAttribute(
+      "href",
+      "/report/s1?style=academic&format=docx&report_id=abc12345"
+    );
   });
 
   it("导出报告：风格与格式选择正确拼入下载链接（040）", () => {
@@ -293,6 +297,9 @@ describe("图表按轮次倒序展示", () => {
     );
 
     expect(screen.getByText(/图表交付（2）/)).toBeInTheDocument();
+    expect(screen.getByLabelText("报告轮次")).toHaveValue("r2");
+    fireEvent.change(screen.getByLabelText("报告轮次"), { target: { value: "r1" } });
+    expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
     const images = [...container.querySelectorAll("img")];
     expect(images.map((node) => node.getAttribute("src"))).toEqual([
       "/data/s1/d1/artifacts/new_hist.png",

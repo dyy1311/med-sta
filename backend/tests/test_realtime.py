@@ -8,7 +8,7 @@ from agently.core.storage import LocalRecordStore
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
 from medsta.pipeline.executor import PipelineExecutor
 from medsta.pipeline.workflow import AnalysisWorkflow
-from medsta.session.manager import InvalidStateTransition, SessionStatus, manager
+from medsta.session.manager import InvalidStateTransition, SessionManager, SessionStatus
 from medsta.session.service import SessionService
 
 
@@ -67,9 +67,7 @@ def service_env(tmp_path):
     session_id = service.create_session()
     df = pd.DataFrame({"age": [25.0, 31.0, 42.0, 38.0], "sex": ["F", "M", "F", "M"]})
     service.attach_dataframe(session_id, df=df, dataset_path="mem.csv")
-    from medsta.session.manager import manager
-
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     return service, session_id, store
 
 
@@ -231,7 +229,7 @@ async def test_review_timeout_cleans_up_stale_execution(service_env) -> None:
     service, session_id, _ = service_env
     workflow = TimeoutWorkflow()
     service._workflow_factory = lambda: workflow
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)
@@ -240,8 +238,8 @@ async def test_review_timeout_cleans_up_stale_execution(service_env) -> None:
 
     assert any(m.get("type") == "error" for m in sent)
     assert workflow.cancelled is True
-    assert service._executions.get(session_id) is None
-    assert service._workflows.get(session_id) is None
+    assert service._runs.active(session_id)[1] is None
+    assert service._runs.active(session_id)[0] is None
     assert service.get_status(session_id) == "discussing"
 
     # 残留已清理：review 无法再把「已报错的执行」交付掉
@@ -253,7 +251,7 @@ async def test_review_timeout_cleans_up_stale_execution(service_env) -> None:
 async def test_confirm_plan_rejected_after_delivery(service_env) -> None:
     """P1: 交付态重复 confirm_plan 被状态守卫拒绝，不再用残留旧方案重执行。"""
     service, session_id, _ = service_env
-    session = manager.get(session_id)
+    session = service.manager.get(session_id)
     session.plan = _table_plan()
     session.status = SessionStatus.DELIVERED
     sent, send = _collector()
@@ -268,6 +266,7 @@ async def test_confirm_plan_rejected_after_delivery(service_env) -> None:
 
 def test_transition_rejects_invalid_jump() -> None:
     """P1: 状态机转移表守卫：非法跳跃抛 InvalidStateTransition，合法链路不受影响。"""
+    manager = SessionManager()
     session = manager.create_session()
     sid = session.session_id
 
@@ -370,7 +369,7 @@ async def test_resume_during_execution_keeps_state(service_env) -> None:
     service._workflow_factory = lambda: AnalysisWorkflow(
         executor=SlowExecutor(), record_store=store
     )
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     confirm_task = asyncio.create_task(
@@ -425,14 +424,14 @@ async def test_execute_plan_exception_tears_down_workflow(service_env) -> None:
     service, session_id, _ = service_env
     workflow = ExplodingWorkflow()
     service._workflow_factory = lambda: workflow
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)
 
     assert any(m.get("type") == "error" for m in sent)
-    assert service._workflows.get(session_id) is None
-    assert service._executions.get(session_id) is None
+    assert service._runs.active(session_id)[0] is None
+    assert service._runs.active(session_id)[1] is None
     assert service.get_status(session_id) == "discussing"
 
     after, send2 = _collector()
@@ -446,21 +445,21 @@ async def test_review_decisions_clear_workflow_handles(service_env) -> None:
     service.set_agent(DiscussionAgent(gateway=FakeGateway()))
     sent, send = _collector()
     await _reach_review_request(service, session_id, send)
-    assert service._workflows.get(session_id) is not None
+    assert service._runs.active(session_id)[0] is not None
 
     await service.handle(
         session_id, {"type": "review", "decision": "revise", "content": "换个方法"}, send
     )
-    assert service._workflows.get(session_id) is None
-    assert service._executions.get(session_id) is None
+    assert service._runs.active(session_id)[0] is None
+    assert service._runs.active(session_id)[1] is None
     assert service.get_status(session_id) == "discussing"
 
     # 再次执行 → accept 同样清理
     await _reach_review_request(service, session_id, send)
     await service.handle(session_id, {"type": "review", "decision": "accept"}, send)
     assert service.get_status(session_id) == "delivered"
-    assert service._workflows.get(session_id) is None
-    assert service._executions.get(session_id) is None
+    assert service._runs.active(session_id)[0] is None
+    assert service._runs.active(session_id)[1] is None
 
 
 async def test_interrupt_during_compute_is_immediate(service_env) -> None:
@@ -473,17 +472,17 @@ async def test_interrupt_during_compute_is_immediate(service_env) -> None:
     service._workflow_factory = lambda: AnalysisWorkflow(
         executor=SlowExecutor(), record_store=store
     )
-    manager.get(session_id).plan = _table_plan()
+    service.manager.get(session_id).plan = _table_plan()
     sent, send = _collector()
 
     await service.handle(session_id, {"type": "confirm_plan"}, send)
 
     # 句柄同步登记（create 与启动分离）；计算 sleep 0.2s 进行中
     for _ in range(200):
-        if service._executions.get(session_id) is not None:
+        if service._runs.active(session_id)[1] is not None:
             break
         await asyncio.sleep(0.01)
-    assert service._executions.get(session_id) is not None, "执行未启动"
+    assert service._runs.active(session_id)[1] is not None, "执行未启动"
     assert service.get_status(session_id) == "executing"
 
     await service.handle(session_id, {"type": "interrupt"}, send)
@@ -494,8 +493,8 @@ async def test_interrupt_during_compute_is_immediate(service_env) -> None:
     assert service.get_status(session_id) == "discussing"
 
     await service.wait_idle(session_id)  # 被取消任务的后台收尾
-    assert service._workflows.get(session_id) is None
-    assert service._executions.get(session_id) is None
+    assert service._runs.active(session_id)[0] is None
+    assert service._runs.active(session_id)[1] is None
 
 
 async def test_release_task_slot_ignores_stale_task(tmp_path) -> None:
@@ -506,18 +505,75 @@ async def test_release_task_slot_ignores_stale_task(tmp_path) -> None:
     """
     service = SessionService(record_store=LocalRecordStore(root=str(tmp_path / "records")))
     sid = service.create_session()
-    newer = asyncio.create_task(asyncio.sleep(0.05))
+    newer = service._runs.start(sid, asyncio.sleep(1))
     try:
-        service._tasks[sid] = newer
-        service._busy.add(sid)
-
-        # 当前协程不是占位任务：等价于「旧任务在 finally 里收尾」
-        service._release_task_slot(sid)
-
-        assert service._tasks.get(sid) is newer
-        assert sid in service._busy
+        service._runs.finish(sid)
+        assert service._runs.task(sid) is newer
+        assert service._runs.busy(sid)
     finally:
-        newer.cancel()
+        service._runs.cancel(sid)
         await asyncio.gather(newer, return_exceptions=True)
-        service._tasks.pop(sid, None)
-        service._busy.discard(sid)
+
+
+async def test_interrupt_immediate_restart_keeps_new_execution(service_env) -> None:
+    service, sid, _ = service_env
+    started = asyncio.Event()
+    sent, send = _collector()
+
+    class SlowStart(AnalysisWorkflow):
+        async def start(self, execution):
+            started.set()
+            await asyncio.Event().wait()
+
+    factory = service._workflow_factory
+    service._workflow_factory = lambda: SlowStart(record_store=service._record_store)
+    command = {"type": "run_chain", "steps": [
+        {"method": "describe", "target_columns": ["age"], "chart_type": "none"},
+    ]}
+    await service.handle(sid, command, send)
+    await asyncio.wait_for(started.wait(), 2)
+    await service.handle(sid, {"type": "interrupt"}, send)
+    service._workflow_factory = factory
+    await service.handle(sid, command, send)
+    await asyncio.wait_for(service.wait_idle(sid), 5)
+    assert [m["type"] for m in sent if m["type"] in ("review_request", "interrupted")] == [
+        "interrupted", "review_request",
+    ]
+    await service.handle(sid, {"type": "review", "decision": "accept"}, send)
+    assert sent[-1]["type"] == "delivered"
+
+
+async def test_answer_reserves_slot_before_first_progress(service_env) -> None:
+    service, sid, _ = service_env
+    service.set_agent(DiscussionAgent(gateway=FakeGateway()))
+    service.set_interpret_agent(FlakyInterpretAgent())
+    _, send = _collector()
+    await _reach_review_request(service, sid, send)
+    await service.handle(sid, {"type": "review", "decision": "accept"}, send)
+    other, second = _collector()
+    question = {"type": "chat", "content": "这个结果说明什么"}
+
+    async def overlapping(message):
+        if message.get("stage") == "answering":
+            await service.handle(sid, question, second)
+
+    await service.handle(sid, question, overlapping)
+    await service.wait_idle(sid)
+    assert [m.get("code") for m in other] == ["SESSION_BUSY"]
+
+
+async def test_interrupt_before_answer_starts_releases_slot(service_env) -> None:
+    service, sid, _ = service_env
+    service.set_agent(DiscussionAgent(gateway=FakeGateway()))
+    service.set_interpret_agent(FlakyInterpretAgent())
+    sent, send = _collector()
+    await _reach_review_request(service, sid, send)
+    await service.handle(sid, {"type": "review", "decision": "accept"}, send)
+
+    async def interrupt(message):
+        if message.get("stage") == "answering":
+            await service.handle(sid, {"type": "interrupt"}, send)
+
+    await service.handle(sid, {"type": "chat", "content": "这个结果说明什么"}, interrupt)
+    assert sent[-1]["type"] == "interrupted"
+    assert not service._runs.busy(sid)

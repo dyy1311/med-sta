@@ -59,5 +59,5 @@ def capabilities() -> dict:
             if name != "none"
         ],
         "planned": _PLANNED,
-        "methodology": "依据《医学统计处理流程图》《顶刊统计策略图谱》决策表落地",
+        "methodology": "检验路径由注册表和策略链确定，数值由宿主代码计算",
     }

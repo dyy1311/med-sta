@@ -1,7 +1,6 @@
 """数据统计画像：DataFrame -> 可序列化的 TableProfile。
 
-变量类型四槽位（用户可在画像中修正）：continuous（整数值-连续型）、
-ordinal（数值-等级型）、categorical（类别型）、index（序列索引，统计默认排除）。
+变量类型见 COLUMN_TYPES，用户可在画像中修正，index（序列索引）默认排除。
 画像供讨论智能体使用（prompt info 输入），字段必须可 JSON 序列化。
 """
 from __future__ import annotations
@@ -102,7 +101,12 @@ def _numeric_stats(series: pd.Series) -> dict[str, float | int | None]:
 
     用户可把任意列修正为数值-连续/等级：不可解析的值按缺失处理而非抛 TypeError。
     """
+    # 日期缺失值在转数值后会变成整数哨兵，须先剔除。
+    if pd.api.types.is_datetime64_any_dtype(series):
+        series = series.dropna()
     values = pd.to_numeric(series, errors="coerce").dropna()
+    if pd.api.types.is_bool_dtype(values):
+        values = values.astype(int)  # 分位数插值需要可做减法的 0/1
     if values.empty:
         return {"count": 0, "mean": None, "median": None,
                 "q25": None, "q75": None, "min": None, "max": None}
@@ -165,7 +169,6 @@ def apply_column_type(
     checked = cast("ColumnType", new_type)
     entry.type = checked
     entry.stats = _column_stats(series, checked)
-    if new_type in ("continuous", "ordinal"):
-        # 不可解析为数值的值按缺失计入（与 _numeric_stats 的 to_numeric 口径一致）
-        entry.missing = int(len(series) - int(entry.stats["count"] or 0))
+    # 切回非数值类型时，原先无法转换的文本重新计为有效值。
+    entry.missing = len(series) - int(entry.stats["count"] or 0)
     return profile

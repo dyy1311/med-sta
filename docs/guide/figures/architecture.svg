@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="844" viewBox="0 0 1120 844" lang="zh-CN" role="img" aria-labelledby="title desc">
+  <title id="title">MedSta 逻辑架构 · MedSta 0.3.0</title>
+  <desc id="desc">箭头由下向上，表示下层向上层提供能力。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path fill="#557984" d="M0 0 8 4.5 0 9Z"/></marker>
+    <style>text{font-family:Inter,"Segoe UI",Arial,"Noto Sans CJK SC","Microsoft YaHei",sans-serif} .label{letter-spacing:1.2px}</style>
+  </defs>
+  <rect x="0" y="0" width="1120" height="844" rx="20" fill="#f4f8f9" stroke="none" stroke-width="1.5"/>
+  <rect x="34" y="31" width="56" height="56" rx="14" fill="#006f68" stroke="none" stroke-width="1.5"/>
+  <rect x="46" y="60" width="8" height="16" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+  <rect x="58" y="42" width="8" height="34" rx="3" fill="#99efd1" stroke="none" stroke-width="1.5"/>
+  <rect x="70" y="52" width="8" height="24" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+  <text x="110" y="55" fill="#122e42" font-size="32" font-weight="720" text-anchor="start" data-max="755">MedSta 逻辑架构</text>
+  <text x="110" y="88" fill="#37586b" font-size="19" font-weight="400" text-anchor="start" data-max="900">箭头由下向上，表示下层向上层提供能力。</text>
+  <text x="1083" y="53" fill="#006f68" font-size="19" font-weight="700" text-anchor="end">MedSta  /  0.3.0</text>
+  <path d="M36 113H1084" fill="none" stroke="#c7dce1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="139" width="1048" height="94" rx="16" fill="white" stroke="#cfdee3" stroke-width="1.5"/>
+  <g transform="translate(59 167)">
+  <path d="M2 5H34V31H2ZM2 13H34M9 9H10M15 9H16M12 13V31" fill="none" stroke="#006f68" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="116" y="178" fill="#122e42" font-size="24" font-weight="700" text-anchor="start">浏览器工作台</text>
+  <text x="116" y="209" fill="#006f68" font-size="18" font-weight="550" text-anchor="start">React  ·  TypeScript</text>
+  <text x="1057" y="178" fill="#122e42" font-size="22" font-weight="600" text-anchor="end" data-max="652">会话讨论     /     工具装配     /     结果工作区</text>
+  <text x="1057" y="209" fill="#37586b" font-size="18" font-weight="400" text-anchor="end" data-max="660">选择原表，浏览历史摘要，按轮次加载明细。</text>
+  <path d="M292 272V238" fill="none" stroke="#557984" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M292 409V376" fill="none" stroke="#557984" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M828 272V238" fill="none" stroke="#557984" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M828 409V376" fill="none" stroke="#557984" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="36" y="273" width="1048" height="98" rx="16" fill="#122e42" stroke="none" stroke-width="1.5"/>
+  <path d="M560 291V352" fill="none" stroke="#467080" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="62" y="311" fill="white" font-size="23" font-weight="700" text-anchor="start">FastAPI   /   REST</text>
+  <text x="586" y="311" fill="white" font-size="23" font-weight="700" text-anchor="start">FastAPI   /   WebSocket</text>
+  <text x="62" y="346" fill="#d1e7ec" font-size="19" font-weight="400" text-anchor="start" data-max="480">上传与画像、模板、历史分页、下载</text>
+  <text x="586" y="346" fill="#d1e7ec" font-size="19" font-weight="400" text-anchor="start" data-max="473">讨论、执行进度、审阅交付和断线回放</text>
+  <rect x="36" y="411" width="1048" height="174" rx="16" fill="#e4f5ef" stroke="#aed9cc" stroke-width="1.5"/>
+  <g transform="translate(58 427)">
+  <path d="M2 10L18 3L34 10L18 17ZM3 18L18 25L33 18M3 25L18 32L33 25" fill="none" stroke="#006f68" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="110" y="454" fill="#006f68" font-size="24" font-weight="700" text-anchor="start">SessionService</text>
+  <text x="1059" y="453" fill="#122e42" font-size="19" font-weight="500" text-anchor="end" data-max="724">每个应用独立管理会话、任务和结果</text>
+  <path d="M381 481V564" fill="none" stroke="#acd4ca" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M739 481V564" fill="none" stroke="#acd4ca" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="203" y="510" fill="#122e42" font-size="22" font-weight="700" text-anchor="middle">SessionManager</text>
+  <text x="203" y="546" fill="#37586b" font-size="18" font-weight="450" text-anchor="middle" data-max="320">会话阶段与当前数据表</text>
+  <path d="M203 635V612" fill="none" stroke="#557984" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="560" y="510" fill="#122e42" font-size="22" font-weight="700" text-anchor="middle">SessionRuns</text>
+  <text x="560" y="546" fill="#37586b" font-size="18" font-weight="450" text-anchor="middle" data-max="320">任务占用、中断与审阅等待</text>
+  <path d="M560 635V612" fill="none" stroke="#557984" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="917" y="510" fill="#122e42" font-size="22" font-weight="700" text-anchor="middle">ReportHistory</text>
+  <text x="917" y="546" fill="#37586b" font-size="18" font-weight="450" text-anchor="middle" data-max="320">报告编号、来源与执行方案</text>
+  <path d="M917 635V612" fill="none" stroke="#557984" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M203 612H917" fill="none" stroke="#557984" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M560 612V590" fill="none" stroke="#557984" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="36" y="637" width="334" height="172" rx="16" fill="white" stroke="#cfdee3" stroke-width="1.5"/>
+  <g transform="translate(56 653)">
+  <path d="M3 6H33V27H16L8 33V27H3ZM10 13H26M10 20H21" fill="none" stroke="#31549b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="106" y="680" fill="#31549b" font-size="21" font-weight="700" text-anchor="start" data-max="253">可选模型服务</text>
+  <text x="58" y="720" fill="#122e42" font-size="18" font-weight="650" text-anchor="start" data-max="290">Agently 请求与模型接口</text>
+  <text x="58" y="754" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">列类型建议、拟定分析方案，</text>
+  <text x="58" y="780" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">根据计算结果解读与答疑。</text>
+  <rect x="393" y="637" width="334" height="172" rx="16" fill="white" stroke="#cfdee3" stroke-width="1.5"/>
+  <g transform="translate(413 653)">
+  <path d="M4 4V32H34M11 26V19M20 26V7M29 26V14" fill="none" stroke="#006f68" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="463" y="680" fill="#006f68" font-size="21" font-weight="700" text-anchor="start" data-max="253">工作流与统计引擎</text>
+  <text x="415" y="720" fill="#122e42" font-size="18" font-weight="650" text-anchor="start" data-max="290">Agently TriggerFlow</text>
+  <text x="415" y="754" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">工具注册表校验输入。执行器</text>
+  <text x="415" y="780" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">计算数值并调用绘图工具。</text>
+  <rect x="750" y="637" width="334" height="172" rx="16" fill="white" stroke="#cfdee3" stroke-width="1.5"/>
+  <g transform="translate(770 653)">
+  <path d="M3 9C3 1 33 1 33 9C33 17 3 17 3 9V28C3 36 33 36 33 28V9M3 18C3 26 33 26 33 18" fill="none" stroke="#92470e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="820" y="680" fill="#92470e" font-size="21" font-weight="700" text-anchor="start" data-max="253">本地文件存储</text>
+  <text x="772" y="720" fill="#122e42" font-size="18" font-weight="650" text-anchor="start" data-max="290">SessionStore  ·  EventLog</text>
+  <text x="772" y="754" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">输入表、快照、事件日志、</text>
+  <text x="772" y="780" fill="#37586b" font-size="18" font-weight="400" text-anchor="start" data-max="294">历史报告、图表和模板。</text>
+</svg>

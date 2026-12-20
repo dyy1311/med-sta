@@ -1,8 +1,6 @@
 """会话相关 REST 路由。"""
 from fastapi import APIRouter, HTTPException, Request
 
-from medsta.session.manager import manager
-
 router = APIRouter()
 
 
@@ -51,7 +49,7 @@ def login(body: dict, request: Request) -> dict:
 @router.post("/sessions")
 def create_session(request: Request) -> dict:
     owner = getattr(request.state, "username", "local")
-    session = manager.create_session(owner=owner)
+    session = request.app.state.service.manager.create_session(owner=owner)
     return {"session_id": session.session_id, "status": session.status.value}
 
 
@@ -60,7 +58,7 @@ def list_sessions(request: Request) -> dict:
     """044：当前用户的会话列表（含重启恢复的会话）。"""
     owner = getattr(request.state, "username", "local")
     items = []
-    for session in manager.list_by_owner(owner):
+    for session in request.app.state.service.manager.list_by_owner(owner):
         items.append(
             {
                 "session_id": session.session_id,
@@ -82,7 +80,7 @@ async def cleanup_duplicate_sessions(request: Request) -> dict:
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, request: Request) -> dict:
     """批次12 删除会话：内存状态 + 快照/事件流/产物目录一并清理（归属校验在中间件）。"""
-    if manager.get(session_id) is None:
+    if request.app.state.service.manager.get(session_id) is None:
         raise HTTPException(status_code=404, detail="会话不存在")
     if not await request.app.state.service.delete_session(session_id):
         raise HTTPException(status_code=404, detail="会话不存在")

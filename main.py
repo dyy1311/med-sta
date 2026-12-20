@@ -1,9 +1,10 @@
 """MedSta 一键启动入口。
 
-用法（mamba Sta 环境下，项目根执行）：
+在项目根目录运行 / Run from the repository root
     python main.py            # dev 模式：后端 8000 + 前端 Vite 5173
     python main.py --prod     # prod 模式：构建前端，8000 单端口托管全部
-    python main.py --port 9000 [--frontend-port 5174]
+    python main.py --port 9000 --frontend-port 5174
+    python main.py --prod --lan  # 局域网共享 / LAN access
 """
 import sys
 from pathlib import Path

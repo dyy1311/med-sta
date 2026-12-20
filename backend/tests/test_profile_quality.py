@@ -172,3 +172,33 @@ def test_profile_is_json_serializable() -> None:
     assert "score" in payload
     assert profile.row_count == 6
     assert profile.column_count == 4
+
+
+@pytest.mark.parametrize("kind", ["categorical", "boolean", "text", "datetime", "index"])
+def test_type_roundtrip(kind) -> None:
+    df = pd.DataFrame({"v": ["2", "absent", None]})
+    original = df.copy()
+    profile = profile_dataframe(df)
+    for new_type, expected in [("continuous", (1, 2)), (kind, (2, 1))]:
+        apply_column_type(df, profile, "v", new_type)
+        column = profile.columns["v"]
+        assert (column.stats["count"], column.missing) == expected
+    pd.testing.assert_frame_equal(df, original)
+
+
+@pytest.mark.parametrize("values, kind", [
+    ([True, False], "boolean"),
+    (pd.to_datetime(["2025-01-01", None]), "datetime"),
+])
+def test_native_type_to_numeric(values, kind) -> None:
+    df = pd.DataFrame({"v": values})
+    profile = profile_dataframe(df)
+    original = profile.model_copy(deep=True)
+    apply_column_type(df, profile, "v", "continuous")
+    column = profile.columns["v"]
+    if kind == "boolean":
+        assert column.stats["mean"] == 0.5
+    else:
+        assert column.missing == 1 and column.stats["count"] == 1
+    apply_column_type(df, profile, "v", kind)
+    assert profile == original

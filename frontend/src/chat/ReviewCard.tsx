@@ -1,3 +1,4 @@
+import { withToken } from "../api/client";
 import { useState } from "react";
 import { CheckCheck, PencilLine, TrendingUp, TriangleAlert } from "lucide-react";
 import type { ExecutionReport } from "../types";
@@ -8,6 +9,7 @@ interface Props {
   delivered: boolean;
   sessionId: string;
   artifactBase: string;
+  chartsCleared?: boolean;
   onAccept: () => void;
   onRevise: (note: string) => void;
   /** 修正意见已提交：锁定交互，等待模型按修正重出方案 */
@@ -66,12 +68,15 @@ function MethodNote({ note }: { note: string }) {
 export default function ReviewCard({
   report,
   delivered,
+  sessionId,
   artifactBase,
+  chartsCleared = false,
   onAccept,
   onRevise,
   submitted = false,
   onGoWorkspace,
 }: Props) {
+  const directory = report.dataset_id ? `/data/${sessionId}/${report.dataset_id}/artifacts` : artifactBase;
   const [revising, setRevising] = useState(false);
   const [note, setNote] = useState("");
   const warnings = report.steps
@@ -111,9 +116,9 @@ export default function ReviewCard({
             <div className="flex items-center gap-2">
               <span className={`h-1.5 w-1.5 rounded-full ${step.status === "success" ? "bg-ok" : "bg-danger"}`} />
               <span className="font-medium text-ink">{step.title}</span>
-              {step.artifact && (
+              {step.artifact && directory && !chartsCleared && (
                 <a
-                  href={`${artifactBase}/${step.artifact}`}
+                  href={withToken(`${directory}/${step.artifact}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="ml-auto cursor-pointer text-xs text-primary hover:underline"
@@ -146,23 +151,30 @@ export default function ReviewCard({
             {typeof step.result?.method_note === "string" && step.result.method_note.trim() ? (
               <MethodNote note={step.result.method_note} />
             ) : null}
-            {/* 结果数据以表格呈现（用户硬要求）；原始 JSON 仅作折叠后备 */}
-            <details className="mt-1.5" open={!step.table?.rows?.length}>
-              <summary className="cursor-pointer text-[11px] text-ink-muted">结果数据</summary>
-              <div className="mt-1.5">
-                <ResultTable result={step.result} compact />
-              </div>
-              <details className="mt-1.5">
-                <summary className="cursor-pointer text-[11px] text-ink-faint">原始 JSON</summary>
-                <pre className="mt-1 max-h-40 overflow-auto rounded bg-primary-dark/95 p-2 text-[11px] text-primary-cyan">
-                  {JSON.stringify(step.result, null, 2)}
-                </pre>
+            {!report.summaryOnly && (
+              <details className="mt-1.5" open={!step.table?.rows?.length}>
+                <summary className="cursor-pointer text-[11px] text-ink-muted">结果数据</summary>
+                <div className="mt-1.5">
+                  <ResultTable result={step.result} compact />
+                </div>
+                <details className="mt-1.5">
+                  <summary className="cursor-pointer text-[11px] text-ink-faint">原始 JSON</summary>
+                  <pre className="mt-1 max-h-40 overflow-auto rounded bg-primary-dark/95 p-2 text-[11px] text-primary-cyan">
+                    {JSON.stringify(step.result, null, 2)}
+                  </pre>
+                </details>
               </details>
-            </details>
+            )}
           </li>
           );
         })}
       </ol>
+
+      {report.summaryOnly && !chartsCleared && (
+        <button type="button" onClick={onGoWorkspace} className="mb-2 text-xs text-primary underline">
+          在工作区选择对应轮次，查看完整结果
+        </button>
+      )}
 
       {unverified.length > 0 && (
         <p className="mb-2 text-[11px] leading-relaxed text-warn">

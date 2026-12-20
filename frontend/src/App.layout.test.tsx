@@ -13,6 +13,12 @@ import {
 function setupFetch() {
   let sessionCounter = 0;
   return mockFetch([
+    { path: "/sessions", method: "GET", respond: () => jsonResponse({ sessions: [] }) },
+    { path: "/templates", method: "GET", respond: () => jsonResponse({ templates: [] }) },
+    ...["s1", "s2"].map(session_id => ({
+      path: `/sessions/${session_id}/workspace`, method: "GET",
+      respond: () => jsonResponse({ session_id, datasets: [], report: null, active_dataset_id: null }),
+    })),
     {
       path: "/sessions",
       method: "POST",
@@ -54,8 +60,8 @@ beforeEach(() => {
 });
 
 describe("App 布局骨架", () => {
-  it("渲染双栏工作台与顶部计数，工作区初始为空态", () => {
-    const { container } = render(<App />);
+  it("渲染双栏工作台与顶部计数，工作区初始为空态", async () => {
+    const { container } = await act(async () => render(<App />));
 
     expect(screen.getByText("MedSta")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /会话（0）/ })).toBeInTheDocument();
@@ -69,8 +75,8 @@ describe("App 布局骨架", () => {
     expect(workspace.classList.contains("hidden")).toBe(true);
   });
 
-  it("顶部 Tab 切换左右栏（窄屏同一条路径）", () => {
-    const { container } = render(<App />);
+  it("顶部 Tab 切换左右栏（窄屏同一条路径）", async () => {
+    const { container } = await act(async () => render(<App />));
     const [chat, workspace] = Array.from(container.querySelectorAll("main > section"));
 
     fireEvent.click(screen.getByRole("button", { name: /工作区（0）/ }));
@@ -112,10 +118,10 @@ describe("App 布局骨架", () => {
     await createSessionByClick(1);
     await createSessionByClick(2);
 
-    fireEvent.click(screen.getByRole("button", { name: /^会话 1/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 1/ })); });
     expect(screen.getByText("未绑定")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^会话 2/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 2/ })); });
     expect(screen.getByText("未绑定")).toBeInTheDocument();
   });
 
@@ -164,11 +170,10 @@ describe("App 会话隔离", () => {
     });
     expect(await screen.findByText("第二个会话的方案")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^会话 1/ }));
-    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 1/ })); });
     expect(screen.queryByText("第二个会话的方案")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^会话 2/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^会话 2/ })); });
     expect(await screen.findByText("第二个会话的方案")).toBeInTheDocument();
   });
 });

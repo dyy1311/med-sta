@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import signal
 import sys
 from pathlib import Path
@@ -22,6 +23,9 @@ LOG_ROTATE_BYTES = 5 * 1024 * 1024
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="MedSta 一键启动器")
     parser.add_argument("--prod", action="store_true", help="构建前端并由后端单端口托管")
+    parser.add_argument(
+        "--lan", action="store_true", help="监听全部 IPv4 接口，默认仅本机 / Listen on all IPv4 interfaces"
+    )
     parser.add_argument("--port", type=int, default=8000, help="后端端口（默认 8000）")
     parser.add_argument(
         "--frontend-port", type=int, default=5173, help="dev 模式前端端口（默认 5173）"
@@ -34,18 +38,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def build_dev_commands(*, port: int, frontend_port: int) -> tuple[list[str], list[str]]:
-    backend = ["uvicorn", "medsta.app:app", "--host", "0.0.0.0", "--port", str(port)]
+def _server_command(port: int, lan: bool) -> list[str]:
+    host = "0.0.0.0" if lan else "127.0.0.1"
+    return ["uvicorn", "medsta.app:app", "--host", host, "--port", str(port)]
+
+
+def build_dev_commands(*, port: int, frontend_port: int, lan: bool = False) -> tuple[list[str], list[str]]:
+    backend = _server_command(port, lan)
     frontend = [
         "npm", "run", "dev", "--",
-        "--port", str(frontend_port), "--host", "0.0.0.0",
+        "--port", str(frontend_port), "--host", "0.0.0.0" if lan else "127.0.0.1",
     ]
     return backend, frontend
 
 
-def build_prod_commands(*, port: int) -> tuple[list[str], list[str]]:
+def build_prod_commands(*, port: int, lan: bool = False) -> tuple[list[str], list[str]]:
     build_cmd = ["npm", "run", "build"]
-    serve_cmd = ["uvicorn", "medsta.app:app", "--host", "0.0.0.0", "--port", str(port)]
+    serve_cmd = _server_command(port, lan)
     return build_cmd, serve_cmd
 
 
@@ -54,7 +63,7 @@ def ensure_frontend_ready(frontend_dir: Path = FRONTEND_DIR) -> bool:
     if (frontend_dir / "node_modules").is_dir():
         return True
     print(f"[launcher] 未找到 {frontend_dir / 'node_modules'}，请先执行：")
-    print(f"[launcher]   cd {frontend_dir} && npm install")
+    print(f"[launcher]   cd {frontend_dir} && npm ci")
     return False
 
 
@@ -92,10 +101,10 @@ async def _pump(
 
 
 async def run_dev(
-    *, port: int, frontend_port: int, log_path: Path | None = DEFAULT_LOG_FILE
+    *, port: int, frontend_port: int, lan: bool = False, log_path: Path | None = DEFAULT_LOG_FILE
 ) -> int:
     """并发启动后端与前端；任一退出则终止整组，Ctrl+C 优雅关闭。"""
-    backend_cmd, frontend_cmd = build_dev_commands(port=port, frontend_port=frontend_port)
+    backend_cmd, frontend_cmd = build_dev_commands(port=port, frontend_port=frontend_port, lan=lan)
     log_file = open_log_file(log_path)
     if log_file is not None:
         import datetime
@@ -113,6 +122,7 @@ async def run_dev(
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=str(cwd_by_name[name]),
+            env={**os.environ, "MEDSTA_DEV_PORT": str(port)} if name == "frontend" else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=True,
@@ -167,17 +177,15 @@ async def run_dev(
 
 def _signal_group(proc: asyncio.subprocess.Process, sig: signal.Signals) -> None:
     """向子进程整组发信号（覆盖 npm→vite 等派生进程）。"""
-    import os
-
     try:
         os.killpg(os.getpgid(proc.pid), sig)
     except ProcessLookupError:
         pass
 
 
-def run_prod(*, port: int, log_path: Path | None = DEFAULT_LOG_FILE) -> int:
+def run_prod(*, port: int, lan: bool = False, log_path: Path | None = DEFAULT_LOG_FILE) -> int:
     """构建前端后单进程启动（SPA 托管在 app 内按 dist 存在性自动启用）。"""
-    build_cmd, serve_cmd = build_prod_commands(port=port)
+    build_cmd, serve_cmd = build_prod_commands(port=port, lan=lan)
     import subprocess
 
     print("[launcher] 构建前端…")
@@ -208,13 +216,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         import uvicorn  # noqa: F401
     except ImportError:
-        print("[launcher] 未找到 uvicorn，请先在 Sta 环境安装后端：cd backend && pip install -e .[dev]")
+        print("[launcher] 请先安装后端 / Install the backend first: python -m pip install -e ./backend")
         return 1
     log_path = Path(args.log_file) if args.log_file else None
     if args.prod:
-        return run_prod(port=args.port, log_path=log_path)
+        return run_prod(port=args.port, lan=args.lan, log_path=log_path)
     return asyncio.run(
-        run_dev(port=args.port, frontend_port=args.frontend_port, log_path=log_path)
+        run_dev(port=args.port, frontend_port=args.frontend_port, lan=args.lan, log_path=log_path)
     )
 
 

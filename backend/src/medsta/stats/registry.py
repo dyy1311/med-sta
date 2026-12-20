@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 
 import pandas as pd
@@ -614,10 +615,29 @@ def _column_names(df_or_columns: Any) -> list[str]:
     return list(df_or_columns)
 
 
+@dataclass
+class _ValidationInput:
+    """仅在一次校验中共享列信息，避免重复扫描和耗尽一次性迭代器。"""
+
+    source: pd.DataFrame | Iterable[str]
+
+    @cached_property
+    def columns(self) -> list[str]:
+        return _column_names(self.source)
+
+    @cached_property
+    def types(self) -> dict[str, str]:
+        return _resolve_types(self.source)
+
+
 def validate_step(
     step: Any, df_or_columns: pd.DataFrame | Iterable[str], index: int | None = None
 ) -> list[ToolIssue]:
     """校验一步计划：工具存在、列存在、必填参数、取值合法、数据充分。"""
+    return _validate_step(step, _ValidationInput(df_or_columns), index)
+
+
+def _validate_step(step: Any, data: _ValidationInput, index: int | None) -> list[ToolIssue]:
     issues: list[ToolIssue] = []
 
     def add(code: ErrorCode, message: str, hint: str = "") -> None:
@@ -640,8 +660,8 @@ def validate_step(
             "必须说明为何选择该方法：数据类型、任务性质、样本特征与方法适用性",
         )
 
-    columns = _column_names(df_or_columns)
-    column_types = _resolve_types(df_or_columns)
+    columns = data.columns
+    column_types = data.types
     for column in step.target_columns:
         col_type = column_types.get(column)
         if col_type == "index":
@@ -746,8 +766,8 @@ def validate_step(
     if hard_issues:
         return hard_issues
 
-    if isinstance(df_or_columns, pd.DataFrame):
-        issues.extend(_check_data(spec, step, df_or_columns, params, index))
+    if isinstance(data.source, pd.DataFrame):
+        issues.extend(_check_data(spec, step, data.source, params, index))
     return issues
 
 
@@ -830,8 +850,9 @@ def _check_data(
 
 def validate_plan(plan: Any, df_or_columns: pd.DataFrame | Iterable[str]) -> list[ToolIssue]:
     issues: list[ToolIssue] = []
+    data = _ValidationInput(df_or_columns)
     for index, step in enumerate(plan.steps):
-        issues.extend(validate_step(step, df_or_columns, index))
+        issues.extend(_validate_step(step, data, index))
     return issues
 
 

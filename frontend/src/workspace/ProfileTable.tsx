@@ -1,13 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Database, Loader2 } from "lucide-react";
-import { COLUMN_TYPE_LABELS, type TableProfile } from "../types";
-
-const SELECTABLE: { value: string; label: string }[] = [
-  { value: "continuous", label: "数值-连续型" },
-  { value: "ordinal", label: "数值-等级型" },
-  { value: "categorical", label: "类别型" },
-  { value: "index", label: "序列索引" },
-];
+import { COLUMN_TYPE_LABELS, COLUMN_TYPE_OPTIONS, type ColumnProfile, type TableProfile } from "../types";
 
 const TYPE_COLORS: Record<string, string> = {
   continuous: "bg-primary-cyan/10 text-primary-cyan",
@@ -18,6 +11,21 @@ const TYPE_COLORS: Record<string, string> = {
   boolean: "bg-ok/10 text-ok",
   text: "bg-ink/8 text-ink-muted",
 };
+
+function columnSummary({ type, stats }: ColumnProfile): string {
+  if (type === "continuous" || type === "ordinal") {
+    const mean = stats.mean == null ? "—" : Number(stats.mean).toFixed(2);
+    return [
+      `均值 ${mean}`, `中位数 ${stats.median ?? "—"}`,
+      `q25 ${stats.q25 ?? "—"}`, `q75 ${stats.q75 ?? "—"}`,
+      `最小 ${stats.min ?? "—"}`, `最大 ${stats.max ?? "—"}`, `计数 ${stats.count}`,
+    ].join(" · ");
+  }
+  if (type === "categorical" || type === "boolean") {
+    return `${stats.distinct} 个类别 · 最高频 ${stats.top ?? "—"}`;
+  }
+  return `${stats.count} 个非空值`;
+}
 
 interface ColumnSuggestion {
   name: string;
@@ -171,9 +179,9 @@ export default function ProfileTable({
               disabled={selected.size === 0}
               className="cursor-pointer rounded-lg border border-ink/15 bg-white px-2 py-1 text-xs disabled:opacity-40"
             >
-              {SELECTABLE.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
+              {COLUMN_TYPE_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -259,19 +267,16 @@ export default function ProfileTable({
                   )}
                   {onSetColumnType ? (
                     <select
-                      value={
-                        ["continuous", "ordinal", "categorical", "index"].includes(col.type)
-                          ? col.type
-                          : "categorical"
-                      }
+                      aria-label={`${col.name} 的列类型`}
+                      value={col.type}
                       onChange={(event) => onSetColumnType(col.name, event.target.value)}
                       className={`cursor-pointer rounded px-1.5 py-0.5 text-xs outline-none ${
                         TYPE_COLORS[col.type] ?? TYPE_COLORS.text
                       }`}
                     >
-                      {SELECTABLE.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
+                      {COLUMN_TYPE_OPTIONS.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
                         </option>
                       ))}
                     </select>
@@ -289,11 +294,7 @@ export default function ProfileTable({
                   {col.missing}
                 </td>
                 <td className="py-2 text-xs text-ink-muted">
-                  {col.type === "continuous" || col.type === "ordinal"
-                    ? `均值 ${(Number(col.stats.mean) || 0).toFixed(2)} · 中位数 ${col.stats.median} · q25 ${col.stats.q25} · q75 ${col.stats.q75} · 最小 ${col.stats.min} · 最大 ${col.stats.max} · 计数 ${col.stats.count}`
-                    : col.type === "categorical" || col.type === "boolean"
-                      ? `${col.stats.distinct} 个类别 · 最高频 ${col.stats.top}`
-                      : `${col.stats.count} 个非空值`}
+                  {columnSummary(col)}
                 </td>
               </tr>
             ))}

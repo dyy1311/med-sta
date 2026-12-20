@@ -21,6 +21,12 @@ const INTERPRETATION = {
 
 function setupFetch() {
   return mockFetch([
+    { path: "/sessions", method: "GET", respond: () => jsonResponse({ sessions: [] }) },
+    { path: "/templates", method: "GET", respond: () => jsonResponse({ templates: [] }) },
+    ...["s1", "s2"].map(session_id => ({
+      path: `/sessions/${session_id}/workspace`, method: "GET",
+      respond: () => jsonResponse({ session_id, datasets: [], report: null, active_dataset_id: null }),
+    })),
     {
       path: "/sessions",
       method: "POST",

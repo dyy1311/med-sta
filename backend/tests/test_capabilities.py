@@ -93,9 +93,7 @@ def env(tmp_path):
         df=pd.DataFrame({"age": [25.0, 31.0, 42.0], "sex": ["F", "M", "F"]}),
         dataset_path="mem.csv",
     )
-    from medsta.session.manager import manager
-
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     service.set_agent(DiscussionAgent(gateway=_FakeGateway(_plan())))
     return service, session_id
 

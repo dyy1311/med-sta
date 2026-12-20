@@ -92,3 +92,38 @@ describe("ProfileTable 批量列类型修改", () => {
     );
   });
 });
+
+it.each(["datetime", "boolean", "text"])("单列和批量编辑都支持 %s", (type) => {
+  const profile = {
+    type_confirmed: false,
+    row_count: 1, column_count: 1,
+    columns: { v: { name: "v", type, missing: 0, stats: { count: 1 } } },
+  };
+  const onSetColumnTypes = vi.fn();
+  render(<ProfileTable {...baseProps} profile={profile} onSetColumnTypes={onSetColumnTypes} />);
+  const [bulk, single] = screen.getAllByRole("combobox");
+  expect(single).toHaveValue(type);
+  for (const select of [bulk, single]) {
+    expect(Array.from((select as HTMLSelectElement).options, (option) => option.value)).toEqual([
+      "continuous", "ordinal", "categorical", "index", "datetime", "boolean", "text",
+    ]);
+  }
+  fireEvent.click(screen.getByLabelText("选择列 v"));
+  fireEvent.change(bulk, { target: { value: type } });
+  fireEvent.click(screen.getByRole("button", { name: "应用类型" }));
+  expect(onSetColumnTypes).toHaveBeenCalledWith({ v: type });
+});
+
+it("全空列不显示零均值，真实零均值显示两位小数", () => {
+  const profile = {
+    type_confirmed: false,
+    row_count: 2, column_count: 2,
+    columns: {
+      empty: { name: "empty", type: "continuous", missing: 2, stats: { mean: null, count: 0 } },
+      zero: { name: "zero", type: "continuous", missing: 0, stats: { mean: 0, count: 2 } },
+    },
+  };
+  render(<ProfileTable profile={profile} />);
+  expect(screen.getByText(/均值 — · 中位数 —/)).toBeInTheDocument();
+  expect(screen.getByText(/均值 0\.00/)).toBeInTheDocument();
+});

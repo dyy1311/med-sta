@@ -111,7 +111,6 @@ def test_replay_after_backend_restart(tmp_path) -> None:
         _drive_to_plan(ws)
     max_seq_before = max(f["seq"] for f in _frames_from_events(root, session_id))
 
-    manager_clear()
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume", "last_seq": 0})
@@ -123,12 +122,6 @@ def test_replay_after_backend_restart(tmp_path) -> None:
                 got_plan = True
                 break
         assert got_plan
-
-
-def manager_clear() -> None:
-    from medsta.session.manager import manager
-
-    manager.clear()
 
 
 def test_resume_without_last_seq_unchanged(tmp_path) -> None:
@@ -154,11 +147,10 @@ def test_resume_without_last_seq_unchanged(tmp_path) -> None:
         ws.send_json({"type": "review", "decision": "accept"})
         until({"delivered"})
 
-    from medsta.session.manager import SessionStatus, manager
+    from medsta.session.manager import SessionStatus
 
-    assert manager.get(session_id).status == SessionStatus.DELIVERED
+    assert client.app.state.service.manager.get(session_id).status == SessionStatus.DELIVERED
 
-    manager_clear()
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
@@ -246,3 +238,18 @@ def test_event_log_rotation(tmp_path, monkeypatch) -> None:
     # 计数器内存值不受轮转影响：继续 commit 时 seq 续接
     frame = log.commit("s-rot", {"type": "progress", "index": 8})
     assert frame["seq"] == 9
+
+
+def test_profile_seq_survives_restart(client, session_id, data_root) -> None:
+    dataset = upload_csv(client, session_id)
+    url = f"/sessions/{session_id}/workspace"
+    assert client.get(url).json()["profile_seq"] == 0
+    result = client.patch(f"{url}/{dataset['dataset_id']}/columns", json={"types": {"value": "ordinal"}})
+    assert result.status_code == 200
+    event = _frames_from_events(data_root, session_id)[-1]
+    assert event["type"] == "type_confirmed"
+    restored = TestClient(create_app(data_root=data_root))
+    assert restored.get(url).json()["profile_seq"] == event["seq"]
+    with restored.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "resume", "last_seq": 0})
+        assert ws.receive_json() == event

@@ -77,10 +77,8 @@ export interface StepDelivery {
   error?: { code: string; message: string; hint?: string } | null;
 }
 
-/** 变量类型四槽位 */
-export type ColumnType = "continuous" | "ordinal" | "categorical" | "index";
-
-export const COLUMN_TYPE_LABELS: Record<string, string> = {
+/** 工作区、批量编辑与确认卡共用的列类型 */
+const columnLabels = {
   continuous: "数值-连续型",
   ordinal: "数值-等级型",
   categorical: "类别型",
@@ -89,6 +87,10 @@ export const COLUMN_TYPE_LABELS: Record<string, string> = {
   boolean: "布尔",
   text: "文本",
 };
+
+export type ColumnType = keyof typeof columnLabels;
+export const COLUMN_TYPE_LABELS: Readonly<Record<string, string>> = columnLabels;
+export const COLUMN_TYPE_OPTIONS = Object.entries(columnLabels);
 
 export interface ColumnProfile {
   name: string;
@@ -142,6 +144,11 @@ export interface ReportStep {
 }
 
 export interface ExecutionReport {
+  /** 工作区内的恢复标记，供快照与回放合并使用。 */
+  eventSeq?: number;
+  archived?: boolean;
+  summaryOnly?: boolean;
+  dataset_id?: string;
   report_id?: string;
   steps: ReportStep[];
   interpretation?: Interpretation | null;
@@ -154,10 +161,26 @@ export interface AppErrorPayload {
   detail?: unknown;
 }
 
+export interface ReportSummary {
+  report_id: string;
+  dataset_id: string;
+  title: string;
+}
+
+export interface ReportPage {
+  items: ReportSummary[];
+  total: number;
+  next_before: string | null;
+}
+
 export interface WorkspaceTab {
+  historyPage?: ReportPage;
+  unknownPage?: ReportPage;
   datasetId: string;
   name: string;
   profile: TableProfile;
+  profileSeq?: number;
+  reportSeq?: number;
   reports: ExecutionReport[];
   imputed?: boolean;
   /** 归属会话：多个会话的数据集共用一个平面数组，展示时必须按会话过滤 */
@@ -166,6 +189,8 @@ export interface WorkspaceTab {
 
 /** GET /sessions/{sid}/workspace：刷新后右栏与会话区同源的快照 */
 export interface WorkspaceSnapshot {
+  /** 画像读取前已提交的最大事件序号，兼容旧服务端。 */
+  profile_seq?: number;
   session_id: string;
   status: string;
   active_dataset_id: string | null;
@@ -176,6 +201,8 @@ export interface WorkspaceSnapshot {
     type_confirmed: boolean;
     active: boolean;
   }[];
+  report_pages?: Record<string, ReportPage>;
+  previous_reports?: ExecutionReport[];
   report: ExecutionReport | null;
   report_id: string | null;
   /** 清空产出事件的 seq：回放时该序号及更早的报告不再挂回工作区 */
@@ -262,7 +289,7 @@ export type WsEvent =
       skipped?: string[];
     }
   | PlanEvent
-  | { type: "review_request"; report: ExecutionReport; updated?: boolean }
+  | { type: "review_request"; summary_only?: boolean; report: ExecutionReport; updated?: boolean }
   | ({ type: "interpretation" } & Interpretation)
   | {
       type: "answer";
@@ -322,6 +349,7 @@ export type ChatMessage =
   | {
       role: "system";
       kind: "review";
+      seq?: number;
       report: ExecutionReport;
       delivered: boolean;
       /** 修正意见已提交（防重复提交，也用于锁定卡片交互） */

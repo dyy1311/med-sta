@@ -1,4 +1,4 @@
-"""共享测试夹具：数据根隔离、会话清场、标准样本与假模型契约。
+"""共享测试夹具：数据根隔离、实例隔离、标准样本与假模型契约。
 
 原则：只隔离系统边界（文件系统、模型网络调用），不替换内部协作者。
 """
@@ -11,15 +11,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
-
-
-@pytest.fixture(autouse=True)
-def _clean_session_registry():
-    """SessionManager 是模块级单例：每个用例前后清空，避免跨用例串味。"""
-    manager.clear()
-    yield
-    manager.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +26,7 @@ def _default_data_root_in_tmp(tmp_path: pathlib.Path, monkeypatch: pytest.Monkey
 
 
 @pytest.fixture(autouse=True)
-def _no_real_gateway(request, monkeypatch):
+def _no_real_gateway(request, monkeypatch, tmp_path):
     """测试环境隔离真实模型网关（审查 P1 地雷）。
 
     项目根存在真实 `.env` 时 `_build_service` 会构建真实
@@ -47,6 +38,8 @@ def _no_real_gateway(request, monkeypatch):
     """
     if request.node.get_closest_marker("real_llm"):
         return
+
+    monkeypatch.setattr("medsta.config._PROJECT_ROOT", tmp_path)
 
     def _raise(*args, **kwargs):
         raise RuntimeError("测试环境不构建真实模型网关（conftest 隔离 .env）")

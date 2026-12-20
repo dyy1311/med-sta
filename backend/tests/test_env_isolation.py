@@ -70,6 +70,31 @@ def test_default_create_app_writes_into_tmp(tmp_path: pathlib.Path) -> None:
     # 真实数据根不得出现该会话（cwd=backend，默认根即 backend/data/sessions）
     assert not (pathlib.Path("data/sessions") / session_id).exists()
     # 会话注册在 manager 中，落盘后目录在 tmp 而不是真实根
-    from medsta.session.manager import manager
+    assert client.app.state.service.manager.get(session_id) is not None
 
-    assert manager.get(session_id) is not None
+
+def test_example_config_leaves_model_disabled():
+    from dotenv import dotenv_values
+
+    example = pathlib.Path(__file__).resolve().parents[2] / ".env.example"
+    assert not dotenv_values(example, interpolate=False).get("LLM_API_KEY")
+
+
+def test_launcher_loads_project_settings_before_creating_app(monkeypatch, tmp_path):
+    import os
+
+    import medsta.app as app_module
+
+    data_root = tmp_path / "demo"
+    (tmp_path / ".env").write_text(
+        f"MEDSTA_DATA_ROOT={data_root.as_posix()}\nMEDSTA_MAX_ROWS=100\n", encoding="utf-8",
+    )
+    monkeypatch.delenv("MEDSTA_DATA_ROOT")
+    monkeypatch.setenv("MEDSTA_MAX_ROWS", "50")
+    monkeypatch.chdir(tmp_path)
+    try:
+        app = app_module.__getattr__("app")
+        assert app.state.data_root == data_root
+        assert os.environ["MEDSTA_MAX_ROWS"] == "50"
+    finally:
+        app_module.__dict__.pop("app", None)

@@ -160,9 +160,5 @@ class SessionManager:
         return session
 
     def clear(self) -> None:
-        """清空全部会话（测试接缝：模块级单例需在用例间隔离）。"""
+        """清空本实例管理的会话。"""
         self._sessions.clear()
-
-
-manager = SessionManager()
-

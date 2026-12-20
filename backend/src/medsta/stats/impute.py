@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from medsta.stats.artifacts import artifact_path
 from medsta.stats.notes import METHOD_NOTES
 
 MISSING_REJECT_SHARE = 0.5
@@ -165,7 +166,7 @@ def impute(df: pd.DataFrame, step: Any, params: dict) -> dict:
         target.mkdir(parents=True, exist_ok=True)
         # 按步骤索引命名（M20）：同计划多个插补步骤不再互相覆盖
         step_index = int(params.get("_step_index", 0) or 0)
-        path = target / f"imputed_step_{step_index}.csv"
+        path = artifact_path(target, f"imputed_step_{step_index}.csv")
         imputed.to_csv(path, index=False)
         dataset = {
             "path": str(path),

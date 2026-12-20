@@ -47,9 +47,7 @@ def service(tmp_path):
                               "sex": ["F", "M", "F", "M", "F", "M"]}),
         dataset_path="mem.csv",
     )
-    from medsta.session.manager import manager
-
-    manager.get(sid).data.type_confirmed = True
+    service.manager.get(sid).data.type_confirmed = True
     return service, sid
 
 

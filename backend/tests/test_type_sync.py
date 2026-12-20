@@ -8,7 +8,6 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
 from tests.helpers import upload_csv
 
 
@@ -118,7 +117,6 @@ def test_unknown_column_rejected_without_broadcast(tmp_path) -> None:
 
 def test_cleanup_detaches_sender_list() -> None:
     """B5: detach 后注册表清空（断连不残留引用）。"""
-    manager.clear()
     client = TestClient(create_app())
     service = client.app.state.service
 
@@ -129,3 +127,19 @@ def test_cleanup_detaches_sender_list() -> None:
     assert "s1" in service._senders
     service.detach_sender("s1", sender)
     assert service._senders == {}
+
+
+def test_batch_and_ws_type_roundtrip(client, session_id) -> None:
+    dataset = upload_csv(client, session_id, b"id,v\n1,2\n2,absent\n3,\n")
+    path = f"/sessions/{session_id}/workspace/{dataset['dataset_id']}/columns"
+    for kind, expected in [("continuous", (1, 2)), ("categorical", (2, 1)), ("ordinal", (1, 2))]:
+        response = client.patch(path, json={"types": {"v": kind}})
+        assert response.status_code == 200
+        column = response.json()["profile"]["columns"]["v"]
+        assert (column["stats"]["count"], column["missing"]) == expected
+    with client.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "type_confirm", "types": {"v": "categorical"}})
+        frame = ws.receive_json()
+        assert frame["type"] == "type_confirmed"
+        column = frame["profile"]["columns"]["v"]
+        assert (column["stats"]["count"], column["missing"]) == (2, 1)

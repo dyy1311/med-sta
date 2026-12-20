@@ -5,8 +5,6 @@ import io
 
 import pandas as pd
 
-from medsta.session.manager import manager
-
 CSV = b"age,city\n25,Beijing\n31,Shanghai\n42,Beijing\n"
 
 _DIRTY_CSV = (
@@ -100,7 +98,7 @@ def test_two_uploads_create_independent_workspaces(client, session_id: str) -> N
     ).json()
 
     assert first["dataset_id"] != second["dataset_id"]
-    session = manager.get(session_id)
+    session = client.app.state.service.manager.get(session_id)
     assert session is not None
     assert set(session.datasets) == {first["dataset_id"], second["dataset_id"]}
     assert session.active_dataset_id == first["dataset_id"]
@@ -141,3 +139,52 @@ def test_upload_row_limit_rejected(
     assert "MEDSTA_MAX_ROWS" in resp.json()["detail"]
     leftovers = list((data_root / session_id).glob("*/dataset.*"))
     assert leftovers == []
+
+
+def _xlsx(columns: list) -> bytes:
+    buffer = io.BytesIO()
+    pd.DataFrame([[1, 2], [3, 4]], columns=columns).to_excel(buffer, index=False, engine="openpyxl")
+    return buffer.getvalue()
+
+
+def test_excel_header_roundtrip(client, session_id) -> None:
+    response = _upload(client, session_id, "years.xlsx", _xlsx([2024, 2025]))
+    assert response.status_code == 200
+    dataset = response.json()
+    assert list(dataset["profile"]["columns"]) == ["2024", "2025"]
+    edited = client.patch(
+        f"/sessions/{session_id}/workspace/{dataset['dataset_id']}/columns",
+        json={"column": "2024", "type": "continuous"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["profile"]["columns"]["2024"]["stats"]["mean"] == 2
+
+
+def test_excel_header_collision(client, session_id, data_root) -> None:
+    original = _upload(client, session_id, "first.csv", CSV).json()
+    workspace = f"/sessions/{session_id}/workspace"
+    before = client.get(workspace).json()
+    files = set(data_root.rglob("dataset.*"))
+    rejected = _upload(client, session_id, "years.xlsx", _xlsx([2024, "2024"]))
+    assert rejected.status_code == 400
+    assert "列名重复" in rejected.json()["detail"]
+    assert set(data_root.rglob("dataset.*")) == files
+    assert before["active_dataset_id"] == original["dataset_id"]
+    assert client.get(workspace).json() == before
+
+
+def test_upload_accepts_exact_row_limit_and_invalid_setting(client, session_id, monkeypatch):
+    for limit in ("3", "invalid"):
+        monkeypatch.setenv("MEDSTA_MAX_ROWS", limit)
+        response = _upload(client, session_id, "boundary.csv", CSV)
+        assert response.status_code == 200
+        assert response.json()["profile"]["row_count"] == 3
+
+
+def test_upload_byte_limit_counts_header_and_preserves_accepted_file(client, session_id, monkeypatch, data_root):
+    from medsta.api import routes_data
+
+    monkeypatch.setattr(routes_data, "MAX_UPLOAD_BYTES", len(CSV))
+    assert _upload(client, session_id, "exact.csv", CSV).is_success
+    assert _upload(client, session_id, "over.csv", CSV + b"\n").status_code == 413
+    assert [path.read_bytes() for path in (data_root / session_id).glob("*/dataset.*")] == [CSV]
