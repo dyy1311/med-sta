@@ -7,6 +7,7 @@ Owner 划分：
 """
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -57,11 +58,15 @@ class ProviderConfig:
             raise RuntimeError(
                 f"缺少模型配置环境变量：{', '.join(missing)}（参考 .env.example）"
             )
+        try:
+            timeout = float(os.environ.get("LLM_TIMEOUT", "120"))
+        except ValueError:
+            timeout = 120.0
         return cls(
             base_url=base_url,
             api_key=api_key,
             model=model,
-            timeout=float(os.environ.get("LLM_TIMEOUT", "120")),
+            timeout=timeout if math.isfinite(timeout) and timeout > 0 else 120.0,
         )
 
 

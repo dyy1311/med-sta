@@ -71,7 +71,7 @@ export async function uploadData(
   return resp.json();
 }
 
-export type SendFn = (event: Record<string, unknown>) => void;
+export type SendFn = (event: Record<string, unknown>) => boolean;
 
 export interface SessionConnection {
   send: SendFn;
@@ -154,11 +154,9 @@ export function connectSession(
 
   return {
     send: (event) => {
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(event));
-      } else {
-        console.error("WebSocket 未就绪，消息未发送");
-      }
+      if (manual || socket?.readyState !== WebSocket.OPEN) return false;
+      socket.send(JSON.stringify(event));
+      return true;
     },
     close: () => {
       manual = true;
@@ -281,11 +279,14 @@ export async function login(
 }
 
 /** 044：当前用户的会话列表（后端重启恢复的会话由此发现） */
-export async function listSessions(): Promise<
+export async function listSessions(token?: string): Promise<
   { session_id: string; name: string | null; status: string; dataset_id: string | null }[]
 > {
-  const resp = await apiFetch("/sessions");
-  if (resp.status === 401) throw new Error("AUTH_REQUIRED");
+  const resp = await apiFetch("/sessions", token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+  if (resp.status === 401) {
+    const body = await resp.json().catch(() => ({}));
+    throw new Error(body.auth_mode === "token" ? "TOKEN_REQUIRED" : "AUTH_REQUIRED");
+  }
   if (!resp.ok) throw new Error(`会话列表接口异常：HTTP ${resp.status}`);
   const payload = (await resp.json()) as {
     sessions: { session_id: string; name: string | null; status: string; dataset_id: string | null }[];

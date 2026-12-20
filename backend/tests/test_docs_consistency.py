@@ -14,31 +14,14 @@ import pytest
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "README.md"
 README_EN = REPO_ROOT / "README.en.md"
-GUIDE = REPO_ROOT / "docs" / "guide" / "product-guide.md"
-GUIDE_EN = REPO_ROOT / "docs" / "guide" / "product-guide.en.md"
+GUIDES = REPO_ROOT / "docs/guide"
+GUIDE = GUIDES / "02-user-guide.md"
+GUIDE_EN = GUIDES / "02-user-guide.en.md"
 PUBLISHED = (
-    REPO_ROOT / "CONTRIBUTING.md",
-    REPO_ROOT / "CONTRIBUTING.en.md",
-    REPO_ROOT / "CHANGELOG.md",
-    *(REPO_ROOT / "docs/reviews").glob("*.md"),
-    *(REPO_ROOT / "docs/superpowers").rglob("*.md"),
-    README,
-    README_EN,
-    GUIDE,
-    GUIDE_EN,
-    REPO_ROOT / "docs" / "guide" / "README.md",
-    REPO_ROOT / "docs" / "guide" / "README.en.md",
-    REPO_ROOT / "docs" / "guide" / "develop.md",
-    REPO_ROOT / "docs" / "guide" / "develop.en.md",
-    REPO_ROOT / "docs" / "guide" / "project-profile.md",
-    REPO_ROOT / "docs" / "guide" / "project-profile.en.md",
-    REPO_ROOT / "docs" / "guide" / "spec.md",
-    REPO_ROOT / "docs" / "guide" / "spec.en.md",
-    REPO_ROOT / "frontend" / "README.md",
-    REPO_ROOT / "frontend" / "README.en.md",
-    REPO_ROOT / "spec" / "README.md",
-    REPO_ROOT / "spec" / "README.en.md",
-    *(REPO_ROOT / "spec/templates").glob("*.md"),
+    README, README_EN, REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "CHANGELOG.en.md",
+    REPO_ROOT / "CONTRIBUTING.md", REPO_ROOT / "CONTRIBUTING.en.md", REPO_ROOT / "LICENSE.zh.md",
+    *(REPO_ROOT / "frontend").glob("*.md"),
+    *GUIDES.glob("*.md"),
 )
 
 _VOLATILE_COUNT = re.compile(r"\d+\s*(项\b|passed|类统计方法)")
@@ -78,12 +61,19 @@ def test_doc_links_resolve() -> None:
     broken: list[str] = []
     for path in PUBLISHED:
         text = _read(path)
-        for target in re.findall(r"\]\(([^)#:]+?)\)", text):
-            if target.startswith(("http", "mailto")):
+        for target in re.findall(r"\]\(([^)]+)\)", text):
+            if target.startswith(("https://", "http://", "mailto:")):
                 continue
-            candidate = (path.parent / target).resolve()
-            if not candidate.exists():
-                broken.append(f"{path.relative_to(REPO_ROOT)} -> {target}")
+            relative, _, fragment = target.partition("#")
+            candidate = (path.parent / relative).resolve() if relative else path
+            if candidate.is_file() and candidate.is_relative_to(REPO_ROOT):
+                if not fragment:
+                    continue
+                headings = re.findall(r"^#+ (.+)$", _read(candidate), re.MULTILINE)
+                slugs = {re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-") for title in headings}
+                if fragment in slugs:
+                    continue
+            broken.append(f"{path.relative_to(REPO_ROOT)} -> {target}")
 
     assert broken == []
 
@@ -115,20 +105,25 @@ def test_release_versions_match(app) -> None:
     lock = json.loads(_read(REPO_ROOT / "frontend/package-lock.json"))
     assert app.openapi()["info"]["version"] == version
     assert package["version"] == lock["version"] == lock["packages"][""]["version"] == version
-    assert re.search(rf"^## {re.escape(version)}(?:\s|$)", _read(REPO_ROOT / "CHANGELOG.md"), re.MULTILINE)
+    for changes in ("CHANGELOG.md", "CHANGELOG.en.md"):
+        assert re.search(rf"^## {re.escape(version)}(?:\s|$)", _read(REPO_ROOT / changes), re.MULTILINE)
 
 
 def test_bilingual_public_documents_and_diagrams():
     from xml.etree import ElementTree
 
     for path in PUBLISHED:
-        if path.name == "CHANGELOG.md" or path.name.endswith(".en.md"):
+        if path.name == "LICENSE.zh.md":
+            assert "(LICENSE)" in _read(path)
+            continue
+        if path.name.endswith(".en.md"):
+            assert path.with_name(path.name.replace(".en.md", ".md")).is_file()
             continue
         english = path.with_suffix(".en.md")
         assert english.is_file(), path
         assert english.name in _read(path)
         assert path.name in _read(english)
-    for name in ("architecture", "overview"):
+    for name in ("01-workflow", "02-architecture"):
         for lang in ("", ".en"):
             path = REPO_ROOT / f"docs/guide/figures/{name}{lang}.svg"
             svg = ElementTree.parse(path).getroot()

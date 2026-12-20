@@ -1,10 +1,10 @@
-# MedSta product guide
+# 02 · MedSta user guide
 
-[中文](./product-guide.md)
+[中文](./02-user-guide.md)
 
 [Compare modes and set up MedSta](../../README.en.md#choose-a-mode) · [Try both modes](#4-try-both-modes)
 
-[![From a table to an analysis report](figures/overview.en.svg)](figures/overview.en.svg)
+[![From a table to an analysis report](figures/01-workflow.en.svg)](figures/01-workflow.en.svg)
 
 **Offline use**　Run the [offline command](../../README.en.md#a-start-offline) to disable model requests for the entire session. If a model is configured, running a manually built chain still skips automatic interpretation. Separate actions such as **匹配并载入** (match and load a built-in template) can contact the model service.
 
@@ -94,6 +94,7 @@ Start a new session for each example. Select **新建会话空间** (new session
 2. Select **描述性统计** (descriptive statistics), check `value` and choose **不出图** (no chart).
 3. Click **添加到工作链** (add to chain), then **执行工作链** (run chain). To reuse the steps, enter a name and click **保存模板** (save template).
 4. Open **统计表交付** (result tables). Check that the count is 6 and the mean is 4. Download the CSV or export the report. You can inspect the numbers and method notes without a generated interpretation.
+5. Return to **会话** (chat), check the review card and select **确认交付** (accept results) before running the next chain in this session.
 
 ### B. Model-assisted analysis
 
@@ -106,11 +107,15 @@ Start a new session for each example. Select **新建会话空间** (new session
 
 | Symptom | What to check |
 |---|---|
+| **重连中** (reconnecting) after login or refresh | Wait for the connection. Unsent chat drafts stay in the input box. Check the progress and review card before resending. |
+| Cannot confirm after switching tables | Return to the original table or draft a new plan for the current one, even when column names match. |
+| The service restarted during type review | Sign in again, check the table and types and resend the goal if prompted. |
+| The next run reports a busy session | Return to **会话** (chat) and click **确认交付** (accept results) for the preceding run. |
 | Chat reports **模型未配置** (model not configured) | Expected offline. For model assistance, check all three `LLM_*` connection settings in the [configuration table](../../README.en.md#configuration). Shell variables override `.env`. Restart after editing. |
 | The page opens but chat cannot connect | Check that the model service is running and that the endpoint, key and model name belong to that service. A successful health check covers only MedSta. |
 | Results appear without an interpretation | Manual execution skips automatic interpretation. For a chat plan, check `MEDSTA_INTERPRET` and model availability. Setting it to `0` still allows other model requests. |
 
-**Data sent to the model**　Depending on the action, a request can include your question, column names, data summaries and computed results. If you need to avoid model requests, restart with the offline command before uploading data. When using Vite, also check that `MEDSTA_API` points to your local backend.
+**Data sent to the model**　Depending on the action, a request can include your question, column names, data summaries and computed results. Type suggestions may also include up to five distinct nonempty values per column. If you need to avoid model requests, restart with the offline command before uploading data. When using Vite, also check that `MEDSTA_API` points to your local backend.
 
 ### Import and export
 
@@ -150,7 +155,7 @@ Use the results for exploratory analysis. MedSta does not support the primary an
 
 | Document | Contents |
 |---|---|
-| [中文](./product-guide.md) | This guide in Chinese |
+| [中文](./02-user-guide.md) | This guide in Chinese |
 | [Document map](./README.en.md) | Guides, diagrams and release notes by task |
-| [Project profile](./project-profile.en.md) | Scope, runtime behavior and limitations |
-| [Developer guide](./develop.en.md) | Where to start in the code, and how to run tests |
+| [Project profile](./01-project.en.md) | Scope, runtime behavior and limitations |
+| [Developer guide](./03-development.en.md) | Where to start in the code, and how to run tests |

@@ -47,6 +47,10 @@ function setup(sessions: SessionItem[], snapshots: Record<string, () => unknown>
       respond: () => jsonResponse({ tools: [], charts: [], planned: [], methodology: "m" }),
     },
     { path: "/templates", method: "GET", respond: () => jsonResponse({ templates: [] }) },
+    { path: "/sessions/s1/workspace/d1/activate", method: "POST",
+      respond: () => jsonResponse({ dataset_id: "d1", name: "first.csv", profile: PROFILE }) },
+    { path: "/sessions/s1/workspace/d2/activate", method: "POST",
+      respond: () => jsonResponse({ dataset_id: "d2", name: "second.csv", profile: PROFILE }) },
     ...Object.entries(snapshots).map(([path, respond]) => ({
       path,
       method: "GET",
@@ -304,7 +308,7 @@ it("快照和回放按报告的来源表归档，切换到原表才显示该报�
   expect(screen.getByRole("link", { name: "查看图表" })).toHaveAttribute(
     "href", "/data/s1/d1/artifacts/step_0_describe_histogram.png?token=demo"
   );
-  fireEvent.click(tab);
+  await act(async () => fireEvent.click(tab));
   expect(await screen.findByText("统计表交付（1）")).toBeInTheDocument();
 });
 
@@ -394,7 +398,7 @@ it("历史按来源表恢复，迟到的清空和回放不覆盖快照", async (
     ws.emit({ type: "review_request", report: old, seq: 4 });
   });
   expect(screen.getByLabelText("报告轮次")).toHaveValue("r1");
-  fireEvent.click(screen.getByText("second.csv"));
+  await act(async () => fireEvent.click(screen.getByText("second.csv")));
   expect(await screen.findByText("统计表交付（1）")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=other");
 });
@@ -465,7 +469,7 @@ it("来源未知的旧多表归档单列，不进入任何表的报告轮次", a
   expect(screen.getByText("来源未知的旧结果表（1）")).toBeInTheDocument();
   expect(screen.getByText("统计表交付（1）")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
-  fireEvent.click(tab);
+  await act(async () => fireEvent.click(tab));
   expect(screen.queryByRole("link", { name: "导出报告" })).toBeNull();
   expect(screen.getByRole("link", { name: "CSV" }).getAttribute("href")).toContain("report_id=legacy");
 });
@@ -503,6 +507,10 @@ function setupHistory(
     }) },
     { path: "/capabilities", respond: () => jsonResponse({ tools: [], charts: [], planned: [] }) },
     { path: "/templates", respond: () => jsonResponse({ templates: [] }) },
+    ...snapshot.datasets.map(({ dataset_id, name, profile }) => ({
+      path: `/sessions/s1/workspace/${dataset_id}/activate`, method: "POST",
+      respond: () => jsonResponse({ dataset_id, name, profile }),
+    })),
     ...routes,
   ]);
 }
@@ -555,10 +563,10 @@ it("在另一张表翻页后返回原表，显示和导出都回到最新轮次"
   await screen.findByRole("option", { name: /d1 首轮/ });
   fireEvent.change(screen.getByLabelText("报告轮次"), { target: { value: "d1-first" } });
   await screen.findByText("统计表交付（2）");
-  fireEvent.click(screen.getByText("second.csv"));
+  await act(async () => fireEvent.click(screen.getByText("second.csv")));
   fireEvent.click(screen.getByText("加载更早轮次"));
   await screen.findByRole("option", { name: /d2 首轮/ });
-  fireEvent.click(screen.getByText("one.csv", { selector: "button" }));
+  await act(async () => fireEvent.click(screen.getByText("one.csv", { selector: "button" })));
   expect(screen.getByLabelText("报告轮次")).toHaveValue("r1");
   expect(screen.getByRole("link", { name: "导出报告" }).getAttribute("href")).toContain("report_id=r1");
 });

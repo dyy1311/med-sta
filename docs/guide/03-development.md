@@ -1,18 +1,26 @@
-# 开发指南
+# 03 · 开发指南
 
-[English](./develop.en.md)
+[English](./03-development.en.md)
 
 按架构图定位模块，再根据改动范围选择测试。
 
-[![MedSta 逻辑架构](figures/architecture.svg)](figures/architecture.svg)
+[![MedSta 逻辑架构](figures/02-architecture.svg)](figures/02-architecture.svg)
 
-箭头表示下层提供的能力。用户操作顺序见[项目说明图](figures/overview.svg)。
+箭头表示下层提供的能力。用户操作顺序见[项目说明图](figures/01-workflow.svg)。
 
-## 模块职责
+## 模块职责和数据流
 
-1. 模型选择方法和措辞。p 值、区间、显著性和列是否存在由宿主计算或校验。
-2. 会话阶段由服务端状态机决定。前端只显示这个状态。
-3. 有哪些工具、要什么参数、能画什么图，只登记在 `backend/src/medsta/stats/registry.py`。新增工具时，把工具名写进 [产品说明](./product-guide.md) 的中英文两份，否则文档测试会失败。
+[会话服务](../../backend/src/medsta/session/service.py)协调每次分析。[工具注册表](../../backend/src/medsta/stats/registry.py)定义工具、参数和图表。增加工具时同步更新[中文](02-user-guide.md)和[英文](02-user-guide.en.md)能力清单。
+
+| 阶段 | 输入与决策 | 校验与交接 |
+|---|---|---|
+| 导入 | FastAPI 接收 CSV 或 Excel，pandas 读表，画像模块汇总列信息。 | 服务端分配数据集编号，激活成功后页面才切表。 |
+| 可选建议 | 列类型建议使用列摘要和每列最多五个不同的非空样本值。内置模板匹配从候选列中挑选。 | 用户敲定列类型。模板建议无效时回退到本地规则。 |
+| 方案 | 手动装配直接提供步骤。对话路径由 Agently ModelRequest 接收分析目标、数据画像和工具约束。 | 服务端核对列和参数。工具校验失败时可让模型修正一次。用户在原表确认方案和图表配置。 |
+| 计算 | [TriggerFlow](../../backend/src/medsta/pipeline/workflow.py) 调用[执行器](../../backend/src/medsta/pipeline/executor.py)，在线程中运行 Python 统计工具。 | 逐步发送进度和结果。审阅请求绑定报告、原表和执行方案，用户可以交付或提出修正。 |
+| 解读与导出 | 可选的自动解读依据计算结果生成，追问基于已交付报告。 | 程序标注未核验数字。解读失败仍可查看表格和图形。导出按所选报告编号查找来源表。 |
+
+每个会话独立记录递增事件序号。后台任务把结果发给该会话当前的在线连接。浏览器重连后按 `last_seq` 请求缺失事件。服务重启后从磁盘恢复数据和已保存的报告，正在计算的任务和等待确认的问题可能需要重新提交。请先检查历史结果。
 
 ## 建议的阅读顺序
 
@@ -52,6 +60,8 @@ cd backend && MEDSTA_REAL_LLM=1 python -m pytest tests/test_real_llm_smoke.py -q
 (cd frontend && npx playwright install chromium)
 MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
 ```
+
+只复测生产版浏览器流程时，运行 `(cd frontend && npm run test:e2e -- production.spec.ts)`。Playwright 通过本机 FastAPI 加载构建产物，使用临时会话并关闭模型请求。另一个对话示例使用模拟模型，两者都不评价真实模型的回答质量。
 
 ## 验证统计示例
 

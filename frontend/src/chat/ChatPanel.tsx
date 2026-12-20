@@ -41,7 +41,7 @@ export interface Props {
     use_default?: boolean;
   }) => void;
   onUpload: (file: File) => void;
-  onSend: (content: string) => void;
+  onSend: (content: string) => boolean | void;
   onConfirm: () => void;
   onAccept: () => void;
   onRevise: (note: string) => void;
@@ -99,8 +99,7 @@ export default function ChatPanel({
   const submit = () => {
     const content = draft.trim();
     if (!content || busy || awaitingChartConfig) return;
-    onSend(content);
-    setDraft("");
+    if (onSend(content) !== false) setDraft("");
   };
 
   return (

@@ -323,6 +323,7 @@ export type WsEvent =
   | ({ type: "type_review" } & TypeReviewRequest)
   | {
       type: "type_confirmed";
+      continues_chat?: boolean;
       dataset_id?: string;
       profile: TableProfile;
       /** 本次变更的列（会话区据此生成可核对文案） */

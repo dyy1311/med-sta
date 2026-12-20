@@ -1,18 +1,26 @@
-# Developer guide
+# 03 · Developer guide
 
-[中文](./develop.md)
+[中文](./03-development.md)
 
 Use the architecture diagram to locate a module, then run the checks for the affected workflow.
 
-[![MedSta logical architecture](figures/architecture.en.svg)](figures/architecture.en.svg)
+[![MedSta logical architecture](figures/02-architecture.en.svg)](figures/02-architecture.en.svg)
 
-The arrows show which capabilities support each layer. For a step-by-step user journey, see the [project overview](figures/overview.en.svg).
+The arrows show which capabilities support each layer. For a step-by-step user journey, see the [project overview](figures/01-workflow.en.svg).
 
-## Responsibilities
+## Responsibilities and data flow
 
-1. The model chooses methods and wording. The host computes or checks p-values, intervals, significance, and whether a column exists.
-2. The server state machine owns the session stage. The page only displays that stage.
-3. Tool names, parameters, and charts are registered only in `backend/src/medsta/stats/registry.py`. When you add a tool, put its name in the [English](./product-guide.en.md) and [Chinese](./product-guide.md) product guides. The documentation tests fail when those drift.
+The [session service](../../backend/src/medsta/session/service.py) coordinates a session. The [registry](../../backend/src/medsta/stats/registry.py) defines tools, parameters and charts. Keep both [English](02-user-guide.en.md) and [Chinese](02-user-guide.md) catalogs aligned when adding tools.
+
+| Stage | Inputs and decisions | Validation and handoff |
+|---|---|---|
+| Import | FastAPI receives CSV or Excel. pandas loads the table and the profiler summarizes columns. | The server issues a dataset ID. The browser switches only after activation succeeds. |
+| Optional suggestions | The type advisor receives column summaries and up to five distinct nonempty sample values per column. The template matcher chooses among candidate columns. | The user confirms types. Invalid template suggestions fall back to local rules. |
+| Plan | The manual builder supplies steps. For chat, Agently ModelRequest receives the goal, profile and tool constraints. | The server checks columns and parameters. A rejected draft can be revised once after tool validation. The user confirms the plan and chart choices on its source table. |
+| Compute | [TriggerFlow](../../backend/src/medsta/pipeline/workflow.py) starts the [Python executor](../../backend/src/medsta/pipeline/executor.py) in a worker thread. | Step events carry progress and results. A review request binds the report to the dataset and the execution plan. The user can accept or request changes. |
+| Interpret and export | Optional written interpretation uses evidence from the computed report. Follow-up questions use delivered results. | The host flags unverified numbers. Failed interpretation leaves the tables and charts usable. Export resolves the selected report ID and source table. |
+
+Each session has an event log with increasing sequence numbers. A background task publishes through the live connections for that session. On reconnect the browser requests missing events with `last_seq`. A server restart restores saved data and reports. Running computations and pending questions live in memory and may need resubmission. Check the saved result before repeating work.
 
 ## A reading order
 
@@ -52,6 +60,8 @@ After `npm ci`, install Chromium before the first browser run. Playwright starts
 (cd frontend && npx playwright install chromium)
 MEDSTA_E2E_API=http://127.0.0.1:8022 MEDSTA_E2E_WEB=http://127.0.0.1:5175 bash scripts/ci.sh
 ```
+
+To repeat just the production browser scenarios, run `(cd frontend && npm run test:e2e -- production.spec.ts)`. Playwright serves built assets through FastAPI on loopback, uses temporary sessions and disables model requests. The separate chat walkthrough uses a simulated model. Neither test measures the quality of a live provider.
 
 ## Check the statistical example
 

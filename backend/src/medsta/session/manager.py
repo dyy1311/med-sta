@@ -57,6 +57,7 @@ class Session:
     datasets: dict = field(default_factory=dict)  # dataset_id -> SessionData
     active_dataset_id: str | None = None
     plan: object | None = None
+    plan_dataset_id: str | None = None
     messages: list = field(default_factory=list)
 
     @property

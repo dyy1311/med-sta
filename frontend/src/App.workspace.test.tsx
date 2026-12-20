@@ -207,3 +207,36 @@ describe("工作区激活与多文件导入（终审修复）", () => {
     expect(await screen.findByText("出图前确认")).toBeInTheDocument();
   });
 });
+
+it("切表请求失败时保留原工作表和会话绑定", async () => {
+  const backend = setupFetch();
+  const { container } = render(<App />);
+  await openSessionWithData(container);
+  act(() => socket().emit({
+    type: "dataset_added", dataset_id: "d2", name: "第二张表", profile: SECOND_PROFILE,
+  }));
+  backend.mockResolvedValueOnce(jsonResponse({ detail: "unavailable" }, 503));
+  fireEvent.click(screen.getByRole("button", { name: /第二张表/ }));
+  await screen.findByText(/切换工作区失败/);
+  expect(screen.getByText("6 行 × 2 列")).toBeVisible();
+  expect(screen.getByText(/当前会话绑定表格：/)).toHaveTextContent("cohort.csv");
+});
+
+it("新建会话尚未返回就导入文件时，只创建一个会话", async () => {
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const create = vi.fn(() => pending);
+  mockFetch([
+    { path: "/sessions", method: "POST", respond: create },
+    { path: "/sessions/s1/data", method: "POST", respond: () =>
+      jsonResponse({ dataset_id: "d1", name: "cohort.csv", profile: PROFILE }) },
+  ]);
+  const { container } = render(<App />);
+  fireEvent.click(screen.getByTitle("新建会话空间"));
+  fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["group,value\nA,2"], "cohort.csv")] },
+  });
+  await act(async () => finish(jsonResponse({ session_id: "s1" })));
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/当前会话绑定表格：/)).toHaveTextContent("cohort.csv");
+});

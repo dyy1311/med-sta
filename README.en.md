@@ -1,16 +1,16 @@
-# MedSta
+# MedSta 0.3.1
 
-[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.en.md) · [Architecture](docs/guide/figures/architecture.en.svg)
+[中文](README.md) · [Document map](docs/guide/README.en.md) · [Changelog](CHANGELOG.en.md) · [Contributing](CONTRIBUTING.en.md) · [Architecture](docs/guide/figures/02-architecture.en.svg)
 
-[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
+[![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.1)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
-MedSta is a local web app for statistical analysis. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
+MedSta is a local web app for statistical analysis. The interface and generated interpretations are in Chinese. This guide pairs button labels with their English meanings. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
 
-MedSta helps researchers, analysts and students work with one table at a time. It supports data cleaning and quality checks, descriptive statistics, group comparisons, categorical analysis, correlation and regression, time series, survival analysis and imputation. See the [product guide](docs/guide/product-guide.en.md) for the full list.
+MedSta helps researchers, analysts and students work with one table at a time. It supports data cleaning and quality checks, descriptive statistics, group comparisons, categorical analysis, correlation and regression, time series, survival analysis and imputation. See the [product guide](docs/guide/02-user-guide.en.md) for the full list.
 
 MedSta supports exploratory analysis. It does not join tables for modeling, train deep learning models or connect directly to external databases. A plan can record an estimand. Researchers remain responsible for preregistration and protocol finalization.
 
-[![From a table to an analysis report](docs/guide/figures/overview.en.svg)](docs/guide/figures/overview.en.svg)
+[![From a table to an analysis report](docs/guide/figures/01-workflow.en.svg)](docs/guide/figures/01-workflow.en.svg)
 
 ## Choose a mode
 
@@ -26,7 +26,7 @@ One installation supports both modes. Start offline and add a model later withou
 | Export Word, PDF or Markdown reports | Available | Available |
 | Draft a plan in chat, generate a Chinese interpretation or ask follow-up questions | Unavailable | Requires a reachable model service |
 
-[Try both modes with the same six-row CSV](docs/guide/product-guide.en.md#4-try-both-modes).
+[Try both modes with the same six-row CSV](docs/guide/02-user-guide.en.md#4-try-both-modes).
 
 ## Run it locally
 
@@ -35,7 +35,7 @@ You need Python 3.10 or newer (continuous integration uses 3.12) and Node.js 22.
 The commands below use Bash. On Windows, run them in WSL. Downloading the project and installing Python and Node.js dependencies normally requires internet access. Once installed, the offline workflow runs without internet access.
 
 ```bash
-git clone https://github.com/dyy1311/med-sta.git
+git clone --single-branch --branch release/v0.3.1 https://github.com/dyy1311/med-sta.git
 cd med-sta
 
 python3 -m venv .venv
@@ -55,7 +55,7 @@ The sample leaves `LLM_API_KEY` empty. To disable the model for this launch even
 LLM_BASE_URL='' LLM_API_KEY='' LLM_MODEL='' python main.py --prod
 ```
 
-Open <http://127.0.0.1:8000> after the local build. Upload the [sample CSV](frontend/e2e/fixtures/cohort.csv) and open **工具装配** (tool builder). No API key or model download is needed. For a persistent setup, leave the three values blank in `.env` and remove any corresponding shell variables.
+Open <http://127.0.0.1:8000> after the local build. Select **新建会话空间** (new session). Upload the [sample CSV](frontend/e2e/fixtures/cohort.csv) and open **工具装配** (tool builder). No API key or model download is needed. For a persistent setup, leave the three values blank in `.env` and remove any corresponding shell variables.
 
 ### B. Start with a model
 
@@ -69,7 +69,7 @@ Open <http://127.0.0.1:8000>, upload the sample and ask “Describe the value co
 
 To switch modes, stop the launcher with Ctrl+C and restart using the corresponding command. `MEDSTA_INTERPRET=0` disables automatic interpretation only. Chat and other model features remain available.
 
-**Development**　In either mode, omit `--prod` to use Vite at <http://127.0.0.1:5173>. The backend health check at <http://127.0.0.1:8000/health> reports service availability independently of model connectivity. Logs are written to `logs/dev.log`.
+**Development**　In either mode, omit `--prod` to use Vite at <http://127.0.0.1:5173>. The backend health check at <http://127.0.0.1:8000/health> reports service availability independently of model connectivity. Keep `logs/dev.log` private as it can contain URLs with tokens.
 
 ## Configuration
 
@@ -79,17 +79,17 @@ The launcher loads the root `.env` before creating the app. Existing environment
 
 ### Repository-root `.env`
 
-The sample is [`.env.example`](.env.example). Chat and the written interpretation need the first three variables. The page, upload, and health check still work when those three are empty. The discussion then names the missing ones.
+The sample is [`.env.example`](.env.example). Chat and the written interpretation need the first three variables. The page, upload, and health check still work when those three are empty. If chat is unavailable, check all three settings.
 
 | Variable | What to enter |
 |---|---|
 | `LLM_BASE_URL` | Root URL of the model service. Do not add `/chat/completions` yourself. The sample is Zhipu's OpenAI-compatible URL. Replace it with the URL from DeepSeek, vLLM, or Ollama |
 | `LLM_API_KEY` | The key from that service. If a local Ollama install has no key, enter the placeholder string that service expects |
 | `LLM_MODEL` | The model name as shown in that service's console, for example `glm-4-flash` |
-| `LLM_TIMEOUT` | Maximum seconds for one request. Empty means 120. Enter a number |
+| `LLM_TIMEOUT` | Request timeout in seconds. Enter a positive number. Blank or invalid values default to 120 |
 | `MEDSTA_INTERPRET` | `1` enables Chinese interpretation for plans created in chat. `0`, `false`, `off`, or `no` turns it off. Tables and charts are still delivered. Empty means on |
 | `MEDSTA_INTERPRET_MAX_SENTENCES` | Maximum sentences in each step's conclusion. Enter an integer from 1 to 5. Values outside that range become 1 or 5. Empty means 1. A non-number is treated as 1 |
-| `MEDSTA_AUTH_TOKEN` | A single token. In the sample this line is a comment. Delete the leading `#` and replace the value with a long string only you know. HTTP calls then send `X-Auth-Token` or `Authorization: Bearer <token>`, and the WebSocket sends `?token=`. `/health` is not checked. Leaving the line commented leaves this mode off |
+| `MEDSTA_AUTH_TOKEN` | A single token. In the sample this line is a comment. Delete the leading `#` and replace the value with a long, random ASCII string. HTTP calls then send `X-Auth-Token` or `Authorization: Bearer <token>`, and the WebSocket sends `?token=`. `/health` is not checked. Leaving the line commented leaves this mode off |
 | `MEDSTA_USERS` | Several users, written as `name:password,name:password`. Do not put a comma inside a password. The sample line is a comment. Delete `#` to enable it. When it is set, it takes priority over the single token. Each person sees only their own sessions. Analysis templates are shared in the group. Login tokens are kept in memory, so a restart asks everyone to log in again |
 | `MEDSTA_MAX_ROWS` | Maximum rows in one upload. Empty or non-numeric means 200000. A file over the limit is rejected and the copy just written is deleted |
 | `MEDSTA_DATA_ROOT` | Directory for sessions. Empty means `data/sessions` (that is `backend/data/sessions` when you start from the `backend` directory). Set an absolute path only when the data should live on another disk |
@@ -108,6 +108,10 @@ The development proxy uses `MEDSTA_API` from the environment first, then `fronte
 
 For development you can also set these on the command line, without a file: `CI_SKIP_E2E=1` skips the browser tests, `CI_SKIP_COVERAGE=1` skips the coverage gate, `COVERAGE_MIN` changes that gate, `MEDSTA_E2E_API` and `MEDSTA_E2E_WEB` choose the browser-test ports, and `MEDSTA_PYTHON` chooses the Python that runs the stub backend.
 
+## Signing in and reconnecting
+
+With a shared token, enter it in **访问令牌** (access token). With user accounts, enter **用户名** (username) and **密码** (password). A server restart invalidates account login tokens. Sign in again and choose the saved session. If **重连中** (reconnecting) appears, wait for **已连接** (connected). Check the conversation before retrying an action to avoid duplicate work.
+
 ## Where data is stored
 
 By default, uploads, snapshots, archived reports, event logs, templates and charts are written under `backend/data/`. That directory is gitignored. A restart restores sessions from their snapshots and data files. Missing files or an invalid analysis plan cause the affected session to be skipped. Its files remain on disk. Secrets stay in `.env`, which is also gitignored.
@@ -116,13 +120,13 @@ The launcher listens on `127.0.0.1` by default. To share on a trusted LAN, confi
 
 Do not upload clinical data that can identify a person to an instance without access control. MedSta is for exploratory analysis. It does not replace statistical judgment and it is not a medical device.
 
-Column suggestions, chat, interpretation and follow-up questions send requests to the configured model provider. To analyze data locally without a model, confirm column types yourself and use the tool builder or a saved template.
+Column type suggestions can send up to five nonempty distinct values from each column. Template matching, chat, interpretation and follow-up questions may send profiles, questions or results to the configured provider. Use the offline command above to disable all model requests. To analyze data locally without a model, confirm column types yourself and use the tool builder or a saved template.
 
 ## Architecture
 
-[![MedSta logical architecture](docs/guide/figures/architecture.en.svg)](docs/guide/figures/architecture.en.svg)
+[![MedSta logical architecture](docs/guide/figures/02-architecture.en.svg)](docs/guide/figures/02-architecture.en.svg)
 
-The browser talks to a local FastAPI service. The model can suggest methods and explain results. Python validates each plan and computes the statistics. The manual builder runs without a model. See the [developer guide](docs/guide/develop.en.md) and [0.3.0 measurements](docs/reviews/v0.3.0-follow-up.en.md).
+The browser talks to a local FastAPI service. The model can suggest methods and explain results. Python validates each plan and computes the statistics. The manual builder runs without a model. See the [developer guide](docs/guide/03-development.en.md) for the workflow, model inputs and report history API.
 
 ## Development
 
@@ -139,7 +143,7 @@ python -m pip install -e "./backend[dev]"
 # Frontend components and interaction
 (cd frontend && npm test)
 
-# Browser flow (starts a stub backend and Vite)
+# Browser flows (stub model, Vite proxy and offline production build)
 (cd frontend && npx playwright install chromium)
 (cd frontend && npm run test:e2e)
 
@@ -151,7 +155,7 @@ Before removing sessions, check `python scripts/clean_sessions.py --help` and ba
 
 GitHub Actions runs backend, frontend and browser checks for pull requests and pushes to `main` or `release/**`.
 
-See [Contributing](CONTRIBUTING.en.md) before submitting an issue or a change. Use the [feature template](spec/templates/spec-template.en.md) to describe the expected behavior and acceptance criteria for a new feature.
+See [Contributing](CONTRIBUTING.en.md) before submitting an issue or a change.
 
 ## Documents
 
@@ -160,11 +164,11 @@ The [documentation index](docs/guide/README.en.md) lists Chinese and English gui
 | Chinese | English | What you learn |
 |---|---|---|
 | [README.md](README.md) | This page | Install, start, and fill in the config files |
-| [产品说明](docs/guide/product-guide.md) | [product-guide.en.md](docs/guide/product-guide.en.md) | What the product does, one analysis, and the deliverables |
+| [产品说明](docs/guide/02-user-guide.md) | [02-user-guide.en.md](docs/guide/02-user-guide.en.md) | What the product does, one analysis, and the deliverables |
 | [文档地图](docs/guide/README.md) | [Documentation index](docs/guide/README.en.md) | Guides, diagrams and release notes |
-| [项目概览](docs/guide/project-profile.md) | [Project overview](docs/guide/project-profile.en.md) | Scope, runtime behavior and limitations |
-| [开发指南](docs/guide/develop.md) | [Developer guide](docs/guide/develop.en.md) | Modules, API and tests |
+| [项目概览](docs/guide/01-project.md) | [Project overview](docs/guide/01-project.en.md) | Scope, runtime behavior and limitations |
+| [开发指南](docs/guide/03-development.md) | [Developer guide](docs/guide/03-development.en.md) | Modules, API and tests |
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE). You may use, modify, and redistribute it if you keep the copyright notice and the license text in copies. The software is provided as is, without warranty.
+This project is licensed under the [MIT License](LICENSE) ([Chinese translation](LICENSE.zh.md)). You may use, modify, and redistribute it if you keep the copyright notice and the license text in copies. The software is provided as is, without warranty.

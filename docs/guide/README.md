@@ -1,21 +1,15 @@
-# 文档地图
+# MedSta 文档地图
 
-[English](./README.en.md)
+[English](README.en.md) · [安装和启动](../../README.md) · [变更记录](../../CHANGELOG.md)
 
-## 开始使用
+第一次使用时，先按[离线启动说明](../../README.md#a-离线启动)打开网页。新建会话，上传[合成样例](../../frontend/e2e/fixtures/cohort.csv)，按[操作示例](02-user-guide.md#4-两种模式实操)核对均值。
 
-- [对比离线与模型辅助模式](../../README.md#选择使用模式)，按[两种模式实操](product-guide.md#4-两种模式实操)核对示例结果。
-- 按[安装指南](../../README.md)启动 MedSta，在「工具装配」中试用[六行样例数据](../../frontend/e2e/fixtures/cohort.csv)。这个示例无需模型。
-- [产品说明](product-guide.md)介绍方法选择、结果核对与报告导出。[项目概览](project-profile.md)介绍数据存储和适用范围。
-- [项目说明图](figures/overview.svg)展示对话分析与手动装配两种使用方式。
+| 顺序 | 文档 | 可以回答的问题 |
+|---|---|---|
+| 01 | [项目说明](01-project.md) | 可以分析哪些表格？数据存放在哪里？哪些操作会请求模型？ |
+| 02 | [使用指南](02-user-guide.md) | 如何选择方法、核对输出、切换表格、找回历史报告？ |
+| 03 | [开发指南](03-development.md) | 方案由谁校验？如何跟踪工作流和复现浏览器测试？ |
 
-## 开发与贡献
+[图 01 · 分析流程](figures/01-workflow.svg)展示从导入到审阅的两条路径。[图 02 · 技术架构](figures/02-architecture.svg)展示工作台、后端、模型和存储的职责。
 
-- 通过[技术架构图](figures/architecture.svg)和[开发指南](develop.md)了解模块职责、接口与测试。
-- 需要将开发服务器连接到其他后端时，请参阅[前端说明](../../frontend/README.md)。
-- 提交改动前，请阅读[贡献指南](../../CONTRIBUTING.md)和[功能规格说明](spec.md)。
-
-## 版本与性能
-
-- [变更记录](../../CHANGELOG.md)列出了升级注意事项。[0.3.0 复核报告](../reviews/v0.3.0-follow-up.md)记录了历史报告的加载耗时与内存占用。
-- 历史资料包括 [0.2.0 复核](../reviews/v0.2.0-follow-up.md)、[0.1.2 复核](../reviews/v0.1.2-follow-up.md)、[原始审查](../reviews/v0.1.0-review.md)及其[架构图](../reviews/v0.1.0-architecture.md)和[工具特征表](../reviews/v0.1.0-tools.csv)。
+开发时可进一步查看[前端配置](../../frontend/README.md)和[贡献指南](../../CONTRIBUTING.md)。

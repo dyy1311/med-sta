@@ -1,19 +1,23 @@
-# MedSta project overview
+# 01 · MedSta project overview
 
-[中文](./project-profile.md) · [Installation](../../README.en.md) · [Product guide](./product-guide.en.md)
+[中文](./01-project.md) · [Installation](../../README.en.md) · [Product guide](./02-user-guide.en.md)
 
 MedSta is a local web application for researchers, analysts and students exploring tabular data. A session can hold several tables. Each analysis uses one table.
 
-[Analysis workflow](figures/overview.en.svg) · [Architecture](figures/architecture.en.svg)
+[Analysis workflow](figures/01-workflow.en.svg) · [Architecture](figures/02-architecture.en.svg)
 
 ## Two ways to run an analysis
 
-[Offline and model-assisted setup](../../README.en.md#choose-a-mode) · [Step-by-step example](product-guide.en.md#4-try-both-modes)
+[Offline and model-assisted setup](../../README.en.md#choose-a-mode) · [Step-by-step example](02-user-guide.en.md#4-try-both-modes)
 
 1. **Tool builder**　Confirm the column types. Select cleaning and analysis steps or open a saved template. Run the validated chain locally without a model.
 2. **Chat**　Describe the question and review the proposed methods, columns and parameters. Confirm the plan to start computation. A configured model can interpret the results in Chinese and answer follow-up questions.
 
 Python validates the inputs, computes statistics and draws charts for both workflows. Select the source table and run in the workspace to export a report.
+
+## What one run produces
+
+In the [six-row synthetic sample](../../frontend/e2e/fixtures/cohort.csv), `value` ranges from 1.5 to 6.5 with a mean of 4. Check these numbers on your first run. The review card shows method notes and step status. The workspace offers downloadable tables and charts. Accept the results before running another chain. Clearing outputs removes historical reports, so back up the full data directory first.
 
 ## Runtime settings
 
@@ -27,8 +31,8 @@ Python validates the inputs, computes statistics and draws charts for both workf
 
 ## Scope
 
-MedSta supports exploratory analysis, including cleaning, imputation, descriptive statistics, group comparisons, correlation, regression, time series and survival analysis. See the [product guide](./product-guide.en.md) for supported methods and limitations.
+MedSta supports exploratory analysis, including cleaning, imputation, descriptive statistics, group comparisons, correlation, regression, time series and survival analysis. See the [product guide](./02-user-guide.en.md) for supported methods and limitations.
 
 The application does not join datasets, train deep learning models, connect to external databases or support confirmatory trials as their primary analysis system. A plan can record an estimand. Researchers remain responsible for preregistration and protocol finalization.
 
-For implementation details and tests, see the [developer guide](./develop.en.md).
+For implementation details and tests, see the [developer guide](./03-development.en.md).

@@ -253,3 +253,51 @@ def test_profile_seq_survives_restart(client, session_id, data_root) -> None:
     with restored.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume", "last_seq": 0})
         assert ws.receive_json() == event
+
+
+def test_background_delivery_follows_reconnected_browser(client, session_id, app, monkeypatch):
+    """A pending task must deliver through the replacement connection, even before a refresh."""
+    service = app.state.service
+    pending = []
+
+    async def handle(sid, event, send):
+        if event["type"] == "start":
+            pending.append(send)
+            await send({"type": "progress"})
+        else:
+            await pending.pop()({"type": "review_request", "report": {"report_id": "run-1"}})
+            await send({"type": "resumed"})
+
+    monkeypatch.setattr(service, "handle", handle)
+    with client.websocket_connect(f"/ws/{session_id}") as first:
+        first.send_json({"type": "start"})
+        assert first.receive_json()["type"] == "progress"
+    with client.websocket_connect(f"/ws/{session_id}") as second:
+        second.send_json({"type": "resume"})
+        assert second.receive_json()["type"] == "review_request"
+        assert second.receive_json()["type"] == "resumed"
+    assert [e["type"] for e in service.event_log.read_after(session_id, 0)].count("review_request") == 1
+
+
+def test_draft_cannot_run_on_another_table_with_the_same_columns(client, session_id, app, data_root):
+    sid = session_id
+    app.state.service.set_agent(fake_agent(PLAN_TABLE_ONLY))
+    upload_csv(client, sid, name="first.csv")
+    other = upload_csv(client, sid, name="second.csv")["dataset_id"]
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _drive_to_plan(ws)
+    assert client.post(f"/sessions/{sid}/workspace/{other}/activate").is_success
+    for browser in (client, TestClient(create_app(data_root=data_root))):
+        with browser.websocket_connect(f"/ws/{sid}") as ws:
+            ws.send_json({"type": "confirm_plan"})
+            response = ws.receive_json()
+            assert response["type"] == "error" and "原工作表" in response["message"]
+
+
+def test_replayed_type_confirmation_without_pending_chat_does_not_leave_ui_waiting(client, session_id):
+    upload_csv(client, session_id)
+    with client.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "type_confirm", "types": {"age": "continuous"}})
+        result = ws.receive_json()
+        assert result["type"] == "type_confirmed"
+        assert result["continues_chat"] is False

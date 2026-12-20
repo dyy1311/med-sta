@@ -25,7 +25,7 @@ from medsta.data.profiler import VALID_COLUMN_TYPES, apply_column_type, profile_
 from medsta.errors import AppError, ErrorCode, ToolValidationError
 from medsta.pipeline.workflow import AnalysisWorkflow
 from medsta.session.history import ReportHistory, validate_report
-from medsta.session.manager import InvalidStateTransition, SessionData, SessionManager, SessionStatus
+from medsta.session.manager import InvalidStateTransition, Session, SessionData, SessionManager, SessionStatus
 from medsta.session.persistence import SNAPSHOT_VERSION, SessionStore
 from medsta.session.runs import SessionRuns
 from medsta.stats.registry import HARD_ISSUE_CODES, ToolIssue, get_tool, validate_plan
@@ -121,7 +121,7 @@ class SessionService:
         self._history = ReportHistory(self._store)
         # 工作区清空产出后的事件 seq：刷新回放时丢掉该 seq 及更早的报告，避免旧图回魂
         self._outputs_cleared_seq: dict[str, int] = {}
-        self._pending_chats: dict[str, str] = {}
+        self._pending_chats: dict[str, tuple[str | None, str]] = {}
         self._plans: dict[str, AnalysisPlan] = {}
         self._requests: dict[str, str] = {}
         self._interpret_agent = interpret_agent
@@ -244,6 +244,7 @@ class SessionService:
             "status": session.status.value,
             "active_dataset_id": session.active_dataset_id,
             "datasets": datasets,
+            "plan_dataset_id": session.plan_dataset_id,
             "plan": (
                 session.plan.model_dump() if isinstance(session.plan, AnalysisPlan) else None
             ),
@@ -493,6 +494,9 @@ class SessionService:
             # 全部数据集和方案均已读入后再发布服务索引。
             if plan is not None:
                 session.plan = plan
+                session.plan_dataset_id = snapshot.get("plan_dataset_id")
+                if session.plan_dataset_id is None and len(session.datasets) == 1:
+                    session.plan_dataset_id = session.active_dataset_id
                 self._plans[session_id] = plan
             if report:
                 report_id = str(report.get("report_id") or uuid.uuid4().hex[:8])
@@ -699,7 +703,7 @@ class SessionService:
             )
             return
         if session.data is not None and not session.data.type_confirmed:
-            self._pending_chats[session_id] = str(event.get("content", ""))
+            self._pending_chats[session_id] = (session.active_dataset_id, str(event.get("content", "")))
             await send(
                 {
                     "type": "type_review",
@@ -741,6 +745,8 @@ class SessionService:
     async def _generate_plan(self, session_id: str, content: str, send: SendFn) -> None:
         session = self.manager.get(session_id)
         assert session is not None and session.data is not None
+        dataset_id = session.active_dataset_id
+        data = session.data
         revision_note = self._revision_notes.get(session_id)
 
         async def on_delta(piece: str) -> None:
@@ -755,7 +761,7 @@ class SessionService:
                 try:
                     assert self._agent is not None
                     plan = await self._agent.draft_plan_stream(
-                        profile=session.data.profile,
+                        profile=data.profile,
                         user_request=content,
                         revision_note=revision_note,
                         on_delta=on_delta,
@@ -781,7 +787,11 @@ class SessionService:
                     str(getattr(plan, "off_topic_reason", "") or ""),
                 )
                 return
+            if session.active_dataset_id != dataset_id:
+                await send(AppError(ErrorCode.INVALID_PLAN, "工作表已切换，请在目标表上重新讨论").to_event())
+                return
             session.plan = plan
+            session.plan_dataset_id = dataset_id
             self._remember_plan(session_id, session, plan, content)
             self._requests[session_id] = content
             self.manager.transition(session_id, SessionStatus.DISCUSSING)
@@ -827,6 +837,15 @@ class SessionService:
         finally:
             self._runs.finish(session_id)
 
+    @staticmethod
+    async def _check_plan_source(session: Session, send: SendFn) -> bool:
+        if session.plan_dataset_id == session.active_dataset_id or (
+            session.plan_dataset_id is None and len(session.datasets) == 1
+        ):
+            return True
+        await send(AppError(ErrorCode.INVALID_PLAN, "请切回方案的原工作表，或为当前表重新讨论方案").to_event())
+        return False
+
     async def _on_confirm(self, session_id: str, event: dict, send: SendFn) -> None:
         session = self.manager.get(session_id)
         assert session is not None
@@ -836,6 +855,8 @@ class SessionService:
                     ErrorCode.INVALID_PLAN, "尚无可用方案", hint="先讨论出方案再确认执行"
                 ).to_event()
             )
+            return
+        if not await self._check_plan_source(session, send):
             return
         chart_steps = [
             (index, step)
@@ -875,10 +896,14 @@ class SessionService:
     async def _on_chart_choice(self, session_id: str, event: dict, send: SendFn) -> None:
         session = self.manager.get(session_id)
         plan = session.plan if session is not None else None
-        if not isinstance(plan, AnalysisPlan):
+        if session is None or not isinstance(plan, AnalysisPlan):
             await send(
                 AppError(ErrorCode.NO_ACTIVE_RUN, "当前没有待确认的方案", hint="先讨论出方案").to_event()
             )
+            return
+        if not await self._check_plan_source(session, send):
+            if session.status == SessionStatus.PLAN_CONFIRMED:
+                self.manager.transition(session_id, SessionStatus.DISCUSSING)
             return
         if not event.get("use_default"):
             overrides = {
@@ -1113,6 +1138,7 @@ class SessionService:
             if session.status == SessionStatus.DELIVERED:
                 self.manager.transition(session_id, SessionStatus.DISCUSSING)
             session.plan = plan
+            session.plan_dataset_id = session.active_dataset_id
             self._remember_plan(session_id, session, plan, "手动装配工作链")
             await self._execute_plan(session_id, send, interpret=False)
         finally:
@@ -1671,6 +1697,10 @@ class SessionService:
         if data is None:
             await send(AppError(ErrorCode.DATA_REQUIRED, "尚未上传数据").to_event())
             return
+        pending = self._pending_chats.get(session_id)
+        if pending and session and pending[0] != session.active_dataset_id:
+            await send(AppError(ErrorCode.INVALID_PARAM, "请切回原工作表确认类型，或在当前表重新提问").to_event())
+            return
         types: dict = event.get("types") or {}
         try:
             # 先整体校验再落库：非法类型/未知列都不应造成部分列已被修改
@@ -1698,11 +1728,12 @@ class SessionService:
                 "profile": data.profile.model_dump(),
                 "updated": [str(column) for column in types],
                 "source": "type_review",
+                "continues_chat": bool(pending),
             }
         )
-        content = self._pending_chats.pop(session_id, None)
-        if content:
-            await self._on_chat(session_id, {"type": "chat", "content": content}, send)
+        if pending:
+            self._pending_chats.pop(session_id, None)
+            await self._on_chat(session_id, {"type": "chat", "content": pending[1]}, send)
 
     async def _on_plot_later(self, session_id: str, event: dict, send: SendFn) -> None:
         # 表格型步骤补绘图：单步渲染并更新报告。
@@ -1940,6 +1971,7 @@ class SessionService:
                 }
             )
         session.plan = plan
+        session.plan_dataset_id = report.get("dataset_id")
         self._plans[session_id] = plan
         self._save_report(session_id, report, plan)
         await send({"type": "review_request", "report": report, "updated": True})
@@ -2063,6 +2095,7 @@ class SessionService:
             }
         )
         session.plan = plan
+        session.plan_dataset_id = report.get("dataset_id")
         self._plans[session_id] = plan
         self._persist(session_id)
         await send(

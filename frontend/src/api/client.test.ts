@@ -219,17 +219,15 @@ describe("client WebSocket 契约", () => {
 
   it("仅在 OPEN 态发送；关闭后发送不抛异常", () => {
     installFakeWebSocket();
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const connection = connectSession("s1", () => {});
 
     connection.send({ type: "chat", content: "hi" });
     expect(FakeWebSocket.latest().sent).toEqual([{ type: "chat", content: "hi" }]);
 
     FakeWebSocket.latest().readyState = FakeWebSocket.CLOSED;
-    connection.send({ type: "chat", content: "later" });
+    expect(connection.send({ type: "chat", content: "later" })).toBe(false);
 
     expect(FakeWebSocket.latest().sent).toHaveLength(1);
-    expect(errorSpy).toHaveBeenCalled();
 
     connection.close();
     expect(FakeWebSocket.latest().readyState).toBe(FakeWebSocket.CLOSED);

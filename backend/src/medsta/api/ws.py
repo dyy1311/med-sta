@@ -44,6 +44,11 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
     send_lock = asyncio.Lock()
 
     async def send(message: dict) -> None:
+        # 后台任务的生命周期可能长于首次连接。只提交一次，并投递给当前在线的会话。
+        frame = await service.broadcast(session_id, message)
+        logger.info("ws sent %s (seq=%s)", frame.get("type"), frame.get("seq"))
+
+    async def reply(message: dict) -> None:
         async with send_lock:
             frame = event_log.commit(session_id, message)
             await websocket.send_json(frame)
@@ -96,7 +101,8 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
                         await websocket.send_json(frame)
 
             try:
-                await service.handle(session_id, event, send)
+                # 恢复请求的快照和应答只属于发起恢复的连接。
+                await service.handle(session_id, event, reply if event.get("type") == "resume" else send)
             except AppError as exc:
                 await send(exc.to_event())
             except WebSocketDisconnect:

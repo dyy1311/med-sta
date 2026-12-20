@@ -68,7 +68,7 @@ def _build_service(data_root: pathlib.Path | None = None) -> SessionService:
 
 
 def create_app(data_root: str | pathlib.Path | None = None) -> FastAPI:
-    app = FastAPI(title="MedSta", version="0.3.0")
+    app = FastAPI(title="MedSta", version="0.3.1")
 
     # 038/044 鉴权：MEDSTA_USERS（多用户，优先）或 MEDSTA_AUTH_TOKEN（单令牌）；
     # 两者都未配置时行为与现状完全一致（零开销直通，owner="local"）
@@ -147,6 +147,7 @@ def create_app(data_root: str | pathlib.Path | None = None) -> FastAPI:
                 return JSONResponse(
                     status_code=401,
                     content={
+                        "auth_mode": "token",
                         "detail": "缺少或错误的访问令牌",
                         "hint": "请求需携带 X-Auth-Token 或 Authorization: Bearer <token>",
                     },

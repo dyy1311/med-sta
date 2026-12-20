@@ -35,7 +35,7 @@ def login(body: dict, request: Request) -> dict:
     password = str(body.get("password", ""))
     expected = users.get(username)
     # 未知用户用空占位参与比较，保持比较耗时一致
-    matched = secrets.compare_digest(expected if expected is not None else "", password)
+    matched = secrets.compare_digest((expected or "").encode(), password.encode())
     if expected is None or not matched:
         failures[ip] = ((record[0] + 1) if record else 1, record[1] if record else now)
         raise HTTPException(status_code=401, detail="用户名或密码错误")

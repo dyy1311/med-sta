@@ -120,3 +120,12 @@ def test_extract_delta_handles_null_delta_chunk() -> None:
     assert _extract_delta('{"choices": [{"delta": null}]}') == ""
     assert _extract_delta('{"choices": []}') == ""
     assert _extract_delta('{"choices": [{"delta": {"content": "你好"}}]}') == "你好"
+
+
+def test_blank_or_invalid_timeout_does_not_block_startup(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9901/v1")
+    monkeypatch.setenv("LLM_MODEL", "test")
+    monkeypatch.setenv("LLM_API_KEY", "placeholder")
+    for timeout in ("", "120s", "0", "-1", "inf", "nan"):
+        monkeypatch.setenv("LLM_TIMEOUT", timeout)
+        assert ProviderConfig.from_env().timeout == 120
