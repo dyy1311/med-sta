@@ -30,6 +30,11 @@ function setupFetch() {
         }),
     },
     {
+      path: "/sessions/s1/workspace/d2/activate",
+      method: "POST",
+      respond: () => jsonResponse({ dataset_id: "d2", name: "cohort.csv（MICE 插补）", profile: PROFILE }),
+    },
+    {
       path: "/capabilities",
       method: "GET",
       respond: () => jsonResponse({ tools: [], charts: [], planned: [], methodology: "x" }),
@@ -113,7 +118,7 @@ describe("插补数据集工作区", () => {
 
     const added = await screen.findByRole("button", { name: /cohort\.csv（MICE 插补）/ });
     const original = screen.getByRole("button", { name: "cohort.csv" });
-    fireEvent.click(added);
+    await act(async () => fireEvent.click(added));
 
     // 显式选择优先于会话默认绑定：此前解析恒命中会话绑定数据集，点击无任何效果
     expect(added.className).toContain("border-primary");

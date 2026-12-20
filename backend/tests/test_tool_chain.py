@@ -6,7 +6,6 @@ import pytest
 from agently.core.storage import LocalRecordStore
 
 from medsta.agents.discussion import AnalysisPlan
-from medsta.session.manager import manager
 from medsta.session.service import SessionService
 from tests.helpers import (
     PLAN_TABLE_ONLY,
@@ -60,7 +59,7 @@ def test_run_chain_executes_without_model(client, app, session_id: str) -> None:
         assert [s["method"] for s in review["report"]["steps"]] == ["describe", "group_compare"]
         assert review["report"]["steps"][0]["artifact"] is not None  # 装配时已选图
 
-    session = manager.get(session_id)
+    session = client.app.state.service.manager.get(session_id)
     assert session is not None
     assert isinstance(session.plan, AnalysisPlan)
     assert session.status.value == "executing"  # 停在审阅等待
@@ -98,7 +97,7 @@ def test_run_chain_rejects_invalid_steps(client, app, session_id: str) -> None:
         assert any("group_column" in i["message"] for i in missing["detail"]["issues"])
 
     # 校验失败不产生执行、不改状态
-    assert manager.get(session_id).status.value == "discussing"
+    assert client.app.state.service.manager.get(session_id).status.value == "discussing"
 
 
 def test_run_chain_allowed_after_delivery(client, app, session_id: str) -> None:
@@ -122,14 +121,14 @@ def service_env(tmp_path):
     session_id = service.create_session()
     df = pd.DataFrame({"group": ["A", "A", "B", "B"], "value": [1.0, 2.0, 5.0, 6.0]})
     service.attach_dataframe(session_id, df=df, dataset_path="mem.csv")
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     return service, session_id
 
 
 async def test_run_chain_rejected_while_busy(service_env) -> None:
     """B4b: 会话忙（任务进行中）时 run_chain 被 SESSION_BUSY 拒绝。"""
     service, session_id = service_env
-    service._busy.add(session_id)
+    service._runs.reserve(session_id)
     sent: list[dict] = []
 
     async def send(message: dict) -> None:
@@ -138,3 +137,26 @@ async def test_run_chain_rejected_while_busy(service_env) -> None:
     await service.handle(session_id, {"type": "run_chain", "steps": _chain_steps()}, send)
 
     assert any(m.get("code") == "SESSION_BUSY" for m in sent)
+
+
+async def test_manual_chain_skips_configured_interpreter(service_env):
+    from unittest.mock import Mock
+
+    from medsta.config import InterpretConfig
+
+    service, sid = service_env
+    interpreter = Mock()
+    interpreter.interpret.return_value = None
+    service.set_interpret_agent(interpreter, InterpretConfig(enabled=True))
+    frames = []
+
+    async def send(frame):
+        frames.append(frame)
+
+    await service.handle(sid, {"type": "run_chain", "steps": [
+        {"method": "describe", "target_columns": ["value"], "chart_type": "none"},
+    ]}, send)
+    await service.wait_idle(sid)
+    assert any(frame["type"] == "review_request" for frame in frames)
+    await service.wait_idle(sid)  # 后台计算结束后再等待由它派生的解读任务
+    interpreter.interpret.assert_not_called()

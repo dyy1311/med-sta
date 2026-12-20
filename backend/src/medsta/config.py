@@ -1,12 +1,13 @@
 """MedSta 模型配置与 ModelRequest 网关。
 
-Owner 划分（见 docs/design-notes.md）：
+Owner 划分：
 - Provider 接入：Agently settings（OpenAICompatibleSettings，OpenAI 兼容接口）
 - 单次模型交互与输出契约：ModelRequest 四段式（input/info/instruct/output）
 - schema 校验：宿主（pydantic）确定性验证，模型只做语义决策
 """
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +25,11 @@ _PROVIDER_NAMESPACE = "plugins.ModelRequester.OpenAICompatible"
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
+def load_project_env() -> None:
+    """在启动服务前加载项目配置，保留显式设置的环境变量。"""
+    load_dotenv(_PROJECT_ROOT / ".env", override=False)
+
+
 @dataclass(frozen=True)
 class ProviderConfig:
     """OpenAI 兼容 provider 连接配置。"""
@@ -35,8 +41,7 @@ class ProviderConfig:
 
     @classmethod
     def from_env(cls) -> ProviderConfig:
-        # 未手动 export 时自动加载项目根 .env；不覆盖已显式设置的变量
-        load_dotenv(_PROJECT_ROOT / ".env", override=False)
+        load_project_env()
         base_url = os.environ.get("LLM_BASE_URL", "")
         api_key = os.environ.get("LLM_API_KEY", "")
         model = os.environ.get("LLM_MODEL", "")
@@ -53,11 +58,15 @@ class ProviderConfig:
             raise RuntimeError(
                 f"缺少模型配置环境变量：{', '.join(missing)}（参考 .env.example）"
             )
+        try:
+            timeout = float(os.environ.get("LLM_TIMEOUT", "120"))
+        except ValueError:
+            timeout = 120.0
         return cls(
             base_url=base_url,
             api_key=api_key,
             model=model,
-            timeout=float(os.environ.get("LLM_TIMEOUT", "120")),
+            timeout=timeout if math.isfinite(timeout) and timeout > 0 else 120.0,
         )
 
 

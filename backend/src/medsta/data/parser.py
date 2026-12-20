@@ -32,4 +32,9 @@ def load_table(path: str) -> pd.DataFrame:
                 "旧版 .xls 需要 xlrd 依赖才能解析（当前环境未安装）："
                 "请安装 xlrd，或用 Excel 将文件另存为 .xlsx 后重新上传"
             ) from exc
-    return pd.read_excel(path)
+    frame = pd.read_excel(path)
+    # Excel 表头可能是数字或日期。与画像、方案和快照使用同一组字符串键。
+    frame.columns = [str(name) for name in frame.columns]
+    if not frame.columns.is_unique:
+        raise ValueError("表头转为文本后列名重复，请修改列名后重新上传")
+    return frame

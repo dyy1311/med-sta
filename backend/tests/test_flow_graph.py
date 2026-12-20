@@ -86,7 +86,6 @@ def test_plan_event_carries_flow(tmp_path) -> None:
     from fastapi.testclient import TestClient
 
     from medsta.app import create_app
-    from medsta.session.manager import manager
     from tests.helpers import collect_until, fake_agent, upload_csv
 
     two_step_plan = {
@@ -113,7 +112,6 @@ def test_plan_event_carries_flow(tmp_path) -> None:
         "options": [{"id": "go", "label": "按此执行", "action": "confirm"}],
     }
 
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     client.app.state.service.set_agent(fake_agent(two_step_plan))
     session_id = client.post("/sessions").json()["session_id"]

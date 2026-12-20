@@ -407,3 +407,17 @@ describe("会话流交互", () => {
     );
   });
 });
+
+it("断线期间发送保留草稿，不锁住会话，恢复后可手动重发", async () => {
+  const { container } = render(<App />);
+  await openSessionWithData(container);
+  const input = screen.getByPlaceholderText(/描述分析目标/);
+  fireEvent.change(input, { target: { value: "分析 value" } });
+  act(() => socket().close());
+  fireEvent.click(screen.getByRole("button", { name: /发送/ }));
+  expect(input).toHaveValue("分析 value");
+  expect(input).toBeEnabled();
+  await screen.findByText("已连接", {}, { timeout: 2500 });
+  fireEvent.click(screen.getByRole("button", { name: /发送/ }));
+  expect(socket().sent.at(-1)).toMatchObject({ type: "chat", content: "分析 value" });
+});

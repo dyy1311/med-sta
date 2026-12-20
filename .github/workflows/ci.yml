@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
+    tags: ["v0.3.2"]
   pull_request:
   workflow_dispatch:
 
@@ -134,3 +135,23 @@ jobs:
             frontend/playwright-report
             frontend/test-results
           if-no-files-found: ignore
+
+  publish:
+    name: Publish MedSta v0.3.2
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.3.2'
+    needs: [backend, frontend, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the verified tag with bilingual notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          branch_sha=$(gh api "repos/$GH_REPO/git/ref/heads/release/v0.3.2" --jq .object.sha)
+          test "$branch_sha" = "$GITHUB_SHA"
+          tag_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+          gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq .message > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "MedSta $GITHUB_REF_NAME" --notes-file notes.md

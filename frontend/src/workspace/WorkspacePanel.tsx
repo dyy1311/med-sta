@@ -1,3 +1,4 @@
+import { useReportArchive } from "./useReportArchive";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, ChevronDown, CloudUpload, Eraser, FileSpreadsheet, Inbox, Plus } from "lucide-react";
@@ -98,6 +99,44 @@ interface Props {
   onRestyleChart?: (stepIndex: number, chartType: string, style: PlotStyle, method: string) => void;
 }
 
+function RoundPicker({ archive, legacy = false }: {
+  archive: ReturnType<typeof useReportArchive>; legacy?: boolean;
+}) {
+  const { total, options, selected } = archive;
+  return (
+    <>
+      {archive.more && (
+        <button type="button" disabled={archive.paging} onClick={archive.loadMore} className="text-primary underline">
+          {archive.paging ? "正在加载…" : "加载更早轮次"}
+        </button>
+      )}
+      {archive.pageError && <span role="alert">历史索引不可用，请重试或刷新</span>}
+      {total > 1 && selected && (
+        <select
+          aria-label={legacy ? "来源未知的旧结果轮次" : "报告轮次"}
+          value={selected}
+          onChange={event => archive.choose(event.target.value)}
+          className="max-w-36 cursor-pointer rounded-lg border border-ink/15 bg-white px-1.5 py-0.5 text-[11px]"
+        >
+          {options.map(({ id, title }, i) => id && (
+            <option key={id} value={id}>第 {total - options.length + i + 1} 轮 · {title ?? "报告"}</option>
+          ))}
+        </select>
+      )}
+      {archive.loading && <span role="status">正在加载报告…</span>}
+      {archive.failed && (
+        <span role="alert">报告不可用。<button type="button" className="text-primary underline" onClick={archive.retry}>重试加载报告</button></span>
+      )}
+    </>
+  );
+}
+
+function collectTables(reports: ExecutionReport[]) {
+  return reports.flatMap(report => report.steps.flatMap((step, reportIndex) =>
+    step.table?.rows?.length ? [{ report, step, reportIndex }] : []
+  ));
+}
+
 export default function WorkspacePanel({
   sessionId,
   workspaces,
@@ -163,16 +202,25 @@ export default function WorkspacePanel({
     setPaneH(null);
   };
   const active = workspaces.find((workspace) => workspace.datasetId === activeId) ?? workspaces[0];
-  const reports = active?.reports ?? [];
-  // 统计表按轮次保留（可对照前后两次执行）
-  const tableSteps = reports.flatMap((report) =>
-    report.steps
-      .filter((step) => step.table?.rows?.length)
-      .map((step) => ({ report, step, reportIndex: report.steps.indexOf(step) }))
-  );
+  // 来源不明的旧多表结果只能按会话下载，不能计入任一原表的轮次。
+  const ambiguous = (report: ExecutionReport) => !report.dataset_id && workspaces.length > 1;
+  const archive = useReportArchive(sessionId, active?.datasetId ?? "", active?.historyPage,
+    (active?.reports ?? []).filter(report => !ambiguous(report)));
+  const unknown = useReportArchive(sessionId, "", active?.unknownPage, []);
+  const reports = archive.reports;
+  const legacy = [...unknown.reports, ...workspaces.flatMap(tab => tab.reports.filter(ambiguous))];
+  const tableGroups = [
+    { title: "统计表交付", tables: collectTables(reports) },
+    { title: "来源未知的旧结果表", tables: collectTables(legacy) },
+  ].filter(group => group.tables.length > 0);
+  const tableCount = tableGroups.reduce((count, group) => count + group.tables.length, 0);
   // 实时图表倒序：所有轮次都展示，最新交付的在最上面
   const latestReport = reports[reports.length - 1];
+  const exportReport = archive.current;
+  const newestSeq = Math.max(0, ...workspaces.map(tab => tab.reports.at(-1)?.eventSeq ?? 0));
   const charts = reports
+    // 旧版多表会话无法可靠定位图表，保留已存统计表，避免拼出其他表的同名图。
+    .filter((report) => report.dataset_id ? report.dataset_id === active?.datasetId : workspaces.length === 1)
     .flatMap((report) =>
       report.steps.map((step, stepIndex) => ({
         filename: step.artifact,
@@ -183,7 +231,7 @@ export default function WorkspacePanel({
         chartType: chartTypeOf(step),
         plotStyle: step.plot_style,
         plotRev: typeof step.result?.plot_rev === "number" ? step.result.plot_rev : undefined,
-        restylable: report === latestReport,
+        restylable: report === latestReport && !report.archived && (report.eventSeq ?? 0) >= newestSeq,
       }))
     )
     .filter(
@@ -210,7 +258,7 @@ export default function WorkspacePanel({
           Object.keys(step.result ?? {}).filter((key) => key !== "method_note").length > 0
       )
   );
-  const hasTables = tableSteps.length > 0 || resultOnlySteps.length > 0;
+  const hasTables = unknown.total > 0 || tableCount > 0 || resultOnlySteps.length > 0;
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -418,10 +466,11 @@ export default function WorkspacePanel({
             <span className="min-w-0 text-xs font-medium leading-relaxed text-primary-dark">
               图表交付
               {charts.length > 0 ? `（${charts.length}）` : ""}
-              {reports.length > 1 ? ` · ${reports.length} 轮` : ""}
+              {archive.total > 1 ? ` · ${archive.total} 轮` : ""}
             </span>
             <span className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
-            {reports.length > 0 && (
+            <RoundPicker archive={archive} />
+            {exportReport && (
               <>
                 <select
                   aria-label="报告风格"
@@ -443,7 +492,7 @@ export default function WorkspacePanel({
                   <option value="md">Markdown</option>
                 </select>
                 <a
-                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}`)}
+                  href={withToken(`/report/${sessionId}?style=${reportStyle}&format=${reportFormat}${reportQuery(exportReport)}`)}
                   className="cursor-pointer rounded-lg border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/5"
                 >
                   导出报告
@@ -470,7 +519,7 @@ export default function WorkspacePanel({
                 {charts.map(({ filename, stepIndex, method, reportId, title, chartType, plotStyle, plotRev, restylable }, index) => (
                   <ChartCard
                     key={`${reportId ?? "r"}-${filename}-${index}`}
-                    baseUrl={withToken(`/data/${sessionId}/${active!.datasetId}/artifacts`)}
+                    baseUrl={`/data/${sessionId}/${active!.datasetId}/artifacts`}
                     filename={filename}
                     caption={title}
                     cacheRev={plotRev}
@@ -514,8 +563,13 @@ export default function WorkspacePanel({
                 <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="min-w-0 text-xs font-medium leading-relaxed text-primary-dark">
                   表格
-                  {`（${tableSteps.length + resultOnlySteps.length}）`}
+                  {`（${tableCount + resultOnlySteps.length}）`}
                 </span>
+                {unknown.total > 0 && (
+                  <span className="flex flex-wrap items-center gap-1 text-xs">
+                    来源未知的旧结果 <RoundPicker archive={unknown} legacy />
+                  </span>
+                )}
                 <CollapseToggle
                   collapsed={folded.table}
                   label="表格"
@@ -524,22 +578,22 @@ export default function WorkspacePanel({
               </div>
               {!folded.table && (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            {tableSteps.length > 0 && (
-              <div data-testid="table-delivery">
+            {tableGroups.map(({ title, tables }) => (
+              <div key={title} data-testid="table-delivery">
                 <div className="mb-2 flex items-center gap-2">
                   <FileSpreadsheet className="h-4 w-4 text-primary" />
                   <span className="text-sm font-semibold text-primary-dark">
-                    统计表交付（{tableSteps.length}）
+                    {title}（{tables.length}）
                   </span>
                   <CollapseToggle
-                    collapsed={Boolean(collapsed.tables)}
-                    label="统计表交付"
-                    onToggle={() => toggleSection("tables")}
+                    collapsed={Boolean(collapsed[title])}
+                    label={title}
+                    onToggle={() => toggleSection(title)}
                   />
                 </div>
-                {!collapsed.tables && (
+                {!collapsed[title] && (
                 <div className="space-y-3">
-                  {tableSteps.map(({ step, report, reportIndex }) => (
+                  {tables.map(({ step, report, reportIndex }) => (
                     <div
                       // 跨报告可能同名同下标步骤：key 需带报告标识，否则 React 复用错行
                       key={`${report.report_id ?? reportIndex}-${reportIndex}-${step.title}`}
@@ -609,7 +663,7 @@ export default function WorkspacePanel({
                 </div>
                 )}
               </div>
-            )}
+            ))}
             {resultOnlySteps.length > 0 && (
               <div>
                 <div className="mb-2 flex items-center gap-2">

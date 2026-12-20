@@ -98,3 +98,16 @@ def test_spa_shell_public_but_data_protected(tmp_path, monkeypatch) -> None:
     assert client.get("/data/some/file.csv").status_code == 401
     assert client.get("/sessions").status_code == 401
     assert client.get("/").status_code != 401
+
+
+def test_browser_can_distinguish_token_prompt_from_account_login(tmp_path, monkeypatch):
+    client = _secured_app(tmp_path, monkeypatch)
+    assert client.get("/sessions").json()["auth_mode"] == "token"
+
+
+def test_account_password_accepts_non_ascii_characters(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDSTA_USERS", "研究员:样例口令")
+    client = TestClient(create_app(data_root=tmp_path / "sessions"))
+    response = client.post("/auth/login", json={"username": "研究员", "password": "样例口令"})
+    assert response.status_code == 200
+    assert client.get("/sessions", headers={"X-Auth-Token": response.json()["token"]}).status_code == 200

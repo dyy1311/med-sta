@@ -12,6 +12,8 @@ from typing import Any
 
 import pandas as pd
 
+from medsta.stats.artifacts import artifact_path
+
 _FILTER_OPS = {"eq", "ne", "gt", "ge", "lt", "le", "between", "in", "isna", "notna"}
 
 
@@ -25,7 +27,7 @@ def _cleaned_payload(
     target = pathlib.Path(artifact_dir)
     target.mkdir(parents=True, exist_ok=True)
     step_index = int(params.get("_step_index", 0) or 0)
-    path = target / f"cleaned_step_{step_index}.csv"
+    path = artifact_path(target, f"cleaned_step_{step_index}.csv")
     frame.to_csv(path, index=False)
     payload: dict[str, Any] = {
         "path": str(path),

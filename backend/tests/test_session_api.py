@@ -111,15 +111,13 @@ def test_delete_session_removes_session_and_files(client, session_id, data_root)
     resp = client.delete(f"/sessions/{session_id}")
     assert resp.status_code == 200
 
-    from medsta.session.manager import manager
-
-    assert manager.get(session_id) is None
+    assert client.app.state.service.manager.get(session_id) is None
     assert not (data_root / session_id).exists()
     names = [s["session_id"] for s in client.get("/sessions").json()["sessions"]]
     assert session_id not in names
     # 终审修复：会话级旁路状态必须一并清理（否则删除只是从列表消失，内存常驻）
     service = client.app.state.service
-    assert session_id not in service._busy
+    assert not service._runs.busy(session_id)
     assert session_id not in service._requests
     assert session_id not in service._pending_chats
     assert session_id not in service._revision_notes
@@ -131,8 +129,6 @@ def test_cleanup_duplicates_keeps_newest_per_name(client, data_root) -> None:
     """批次13: 按绑定文件名分组保留最新（快照 mtime 决定），其余删除；未绑定不动。"""
     import os
     import time
-
-    from medsta.session.manager import manager
 
     def _bound(name: str) -> str:
         sid = client.post("/sessions").json()["session_id"]
@@ -159,9 +155,9 @@ def test_cleanup_duplicates_keeps_newest_per_name(client, data_root) -> None:
     assert set(body["deleted"]) == {dupes[1], dupes[2]}
     assert dupes[0] in body["kept"]
     # 保留者、同名无关组、未绑定会话均完好
-    assert manager.get(dupes[0]) is not None
-    assert manager.get(solo) is not None
-    assert manager.get(empty) is not None
+    assert client.app.state.service.manager.get(dupes[0]) is not None
+    assert client.app.state.service.manager.get(solo) is not None
+    assert client.app.state.service.manager.get(empty) is not None
     # 被删者磁盘痕迹与列表项清除
     assert not (data_root / dupes[1]).exists()
     assert not (data_root / dupes[2]).exists()
@@ -256,9 +252,7 @@ def _prepare_session(service: SessionService) -> str:
     session_id = service.create_session()
     df = pd.DataFrame({"age": [25.0, 31.0, 42.0], "city": ["a", "b", "a"]})
     service.attach_dataframe(session_id, df=df, dataset_path="mem.csv")
-    from medsta.session.manager import manager
-
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     return session_id
 
 

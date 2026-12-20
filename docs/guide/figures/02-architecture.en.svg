@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="814" viewBox="0 0 1040 814" lang="en" role="img" aria-labelledby="title desc">
+<title id="title">MedSta architecture</title>
+<desc id="desc">Read from the bottom up. Arrows show which services support each layer.</desc>
+<defs>
+  <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#537282"/></marker>
+  <style>text{font-family:Arial,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}</style>
+</defs>
+<rect x="0" y="0" width="1040" height="814" rx="22" fill="#f1f6f7" stroke="none" stroke-width="1.5"/>
+<rect x="32" y="27" width="54" height="54" rx="13" fill="#00685b" stroke="none" stroke-width="1.5"/>
+<rect x="44" y="54" width="7" height="15" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<rect x="55" y="38" width="7" height="31" rx="3" fill="#96f1cc" stroke="none" stroke-width="1.5"/>
+<rect x="66" y="46" width="7" height="23" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<text x="104" y="52" font-weight="700" font-size="30" fill="#102d42" text-anchor="start" data-max="710">MedSta architecture</text>
+<text x="104" y="81" font-weight="400" font-size="18" fill="#385667" text-anchor="start" data-max="890">Read from the bottom up. Arrows show which services support each layer.</text>
+<text x="1006" y="47" font-weight="700" font-size="18" fill="#00685b" text-anchor="end" data-max="190">MedSta   /   02</text>
+<rect x="32" y="106" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="145" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">Browser workspace</text>
+<text x="56" y="176" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">React   /   TypeScript</text>
+<text x="364" y="145" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">Chat and review   /   Table profiles and reports   /   Builder</text>
+<text x="364" y="175" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">Users confirm types and plans, review runs and select a report.</text>
+<path d="M520 240V203" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="240" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="279" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">Service interface</text>
+<text x="56" y="310" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">FastAPI   /   WebSocket</text>
+<text x="364" y="279" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">HTTP handles login, uploads, active tables, templates and export.</text>
+<text x="364" y="309" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">WebSocket carries actions, progress, results and event replay.</text>
+<path d="M520 374V337" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="374" width="976" height="94" rx="15" fill="#102d42" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="413" font-weight="700" font-size="24" fill="#ffffff" text-anchor="start" data-max="296">Sessions and tasks</text>
+<text x="56" y="444" font-weight="600" font-size="18" fill="#98f0d3" text-anchor="start" data-max="296">SessionService</text>
+<text x="364" y="413" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">Track ownership, source tables, plans and interruptions.</text>
+<text x="364" y="443" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">Resolve report IDs and deliver results to active connections.</text>
+<path d="M188 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M520 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M852 514V471" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="514" width="312" height="230" rx="15" fill="#e2f4ee" stroke="#b5dfd1" stroke-width="1.5"/>
+<text x="54" y="550" font-weight="700" font-size="23" fill="#00685b" text-anchor="start" data-max="268">Local computation</text>
+<text x="54" y="580" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="268">Agently TriggerFlow</text>
+<text x="54" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Validate tools and inputs</text>
+<text x="54" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Run Python statistics</text>
+<text x="54" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Return tables and charts</text>
+<text x="54" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Wait for review or revision</text>
+<rect x="364" y="514" width="312" height="230" rx="15" fill="#e2f4ee" stroke="#b5dfd1" stroke-width="1.5"/>
+<text x="386" y="550" font-weight="700" font-size="23" fill="#00685b" text-anchor="start" data-max="268">Session storage</text>
+<text x="386" y="580" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="268">Local files and records</text>
+<text x="386" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Datasets and snapshots</text>
+<text x="386" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Event log and reports</text>
+<text x="386" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Charts and templates</text>
+<text x="386" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Agently LocalRecordStore</text>
+<rect x="696" y="514" width="312" height="230" rx="15" fill="#f6f1fd" stroke="#d8caec" stroke-width="1.5"/>
+<text x="718" y="550" font-weight="700" font-size="23" fill="#674399" text-anchor="start" data-max="268">Optional model</text>
+<text x="718" y="580" font-weight="600" font-size="18" fill="#674399" text-anchor="start" data-max="268">Agently ModelRequest</text>
+<text x="718" y="620" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Suggest types and matches</text>
+<text x="718" y="649" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Draft or revise plans</text>
+<text x="718" y="678" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Explain results and answer</text>
+<text x="718" y="707" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="268">Host validates outputs</text>
+<text x="520" y="786" font-weight="600" font-size="18" fill="#00685b" text-anchor="middle" data-max="974">The manual path works offline. Model requests can use a local or remote provider.</text>
+</svg>

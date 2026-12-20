@@ -5,14 +5,16 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import time
 from pathlib import Path
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from medsta.app import create_app
-from medsta.session.manager import manager
 from tests.helpers import (
     PLAN_TABLE_ONLY,
     collect_until,
@@ -106,9 +108,9 @@ def test_corrupt_snapshot_skipped(tmp_path) -> None:
     (root / "broken-sid").mkdir(parents=True)
     (root / "broken-sid" / "snapshot.json").write_text("{not json", encoding="utf-8")
 
-    create_app(data_root=root)
+    restarted = TestClient(create_app(data_root=root))
 
-    assert manager.get("broken-sid") is None
+    assert restarted.app.state.service.manager.get("broken-sid") is None
 
 
 def test_executing_snapshot_downgrades_to_discussing(tmp_path) -> None:
@@ -120,9 +122,9 @@ def test_executing_snapshot_downgrades_to_discussing(tmp_path) -> None:
     snapshot["status"] = "executing"
     snapshot_path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
 
-    TestClient(create_app(data_root=root))
+    restarted = TestClient(create_app(data_root=root))
 
-    assert manager.get(session_id).status.value == "discussing"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "discussing"
 
 
 def test_session_restored_after_restart(tmp_path) -> None:
@@ -135,10 +137,9 @@ def test_session_restored_after_restart(tmp_path) -> None:
         json={"column": "value", "type": "ordinal"},
     )
 
-    manager.clear()  # 模拟进程重启：内存态清空，恢复必须来自快照
     restarted = TestClient(create_app(data_root=root))
 
-    session = manager.get(session_id)
+    session = restarted.app.state.service.manager.get(session_id)
     assert session is not None
     assert session.status.value == "discussing"
     assert session.active_dataset_id == dataset_id
@@ -169,7 +170,6 @@ def test_plan_restored_and_executable(tmp_path) -> None:
     assert snapshot["plan"] is not None
     assert snapshot["plan"]["steps"][0]["method"] == "describe"
 
-    manager.clear()  # 模拟进程重启
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "confirm_plan"})
@@ -193,9 +193,8 @@ def test_report_and_delivery_restored(tmp_path) -> None:
     snapshot = _wait_snapshot(root, session_id, lambda s: s["status"] == "delivered")
     assert snapshot["status"] == "delivered"
 
-    manager.clear()  # 模拟进程重启
     restarted = TestClient(create_app(data_root=root))
-    assert manager.get(session_id).status.value == "delivered"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "delivered"
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
         _, resumed = collect_until(ws, {"resumed"})
@@ -220,9 +219,8 @@ def test_workspace_activation_persists(tmp_path) -> None:
     )
     assert snapshot["active_dataset_id"] == second
 
-    manager.clear()
-    TestClient(create_app(data_root=root))
-    session = manager.get(session_id)
+    restarted = TestClient(create_app(data_root=root))
+    session = restarted.app.state.service.manager.get(session_id)
     assert session is not None
     assert session.active_dataset_id == second
     assert session.datasets[second].name == "second.csv"
@@ -237,7 +235,6 @@ def test_restored_review_can_be_delivered(tmp_path) -> None:
     with client.websocket_connect(f"/ws/{session_id}") as ws:
         drive_to_review(ws)  # 产生报告并落盘，但未交付
 
-    manager.clear()  # 模拟进程重启：执行句柄消失，报告从快照恢复
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
@@ -246,7 +243,7 @@ def test_restored_review_can_be_delivered(tmp_path) -> None:
         _, delivered = collect_until(ws, {"delivered"})
         assert delivered["report"]["steps"][0]["method"] == "describe"
 
-    assert manager.get(session_id).status.value == "delivered"
+    assert restarted.app.state.service.manager.get(session_id).status.value == "delivered"
     snapshot = _wait_snapshot(root, session_id, lambda s: s["status"] == "delivered")
     assert snapshot["status"] == "delivered"
 
@@ -280,3 +277,55 @@ def test_workspace_snapshot_unknown_session_404(tmp_path) -> None:
     """未知会话返回 404（而非 500）。"""
     client, _, _ = _setup(tmp_path)
     assert client.get("/sessions/nope/workspace").status_code == 404
+
+
+@pytest.mark.parametrize("failure", ["missing_file", "invalid_plan", "empty_plan", "invalid_report"])
+def test_restore_skips_incomplete_session(tmp_path, failure) -> None:
+    client, bad_id, root = _setup(tmp_path)
+    upload_csv(client, bad_id)
+    upload_csv(client, bad_id, name="second.csv")
+    good_id = client.post("/sessions").json()["session_id"]
+    upload_csv(client, good_id)
+
+    snapshot = _snapshot(root, bad_id)
+    if failure == "missing_file":
+        snapshot["datasets"][1]["path"] = str(root / "missing.csv")
+    elif failure == "invalid_report":
+        snapshot.update(plan=PLAN_TABLE_ONLY, report=["broken"])
+    else:
+        snapshot["plan"] = {} if failure == "empty_plan" else {"steps": "invalid"}
+    path = root / bad_id / "snapshot.json"
+    payload = json.dumps(snapshot)
+    path.write_text(payload, encoding="utf-8")
+
+    restarted = TestClient(create_app(data_root=root))
+    assert [s["session_id"] for s in restarted.get("/sessions").json()["sessions"]] == [good_id]
+    assert restarted.get(f"/sessions/{bad_id}/workspace").status_code == 404
+    service = restarted.app.state.service
+    service.manager.clear()
+    assert service.restore_all() == len(restarted.get("/sessions").json()["sessions"]) == 1
+    assert bad_id not in service.plans and bad_id not in service.reports and bad_id not in service.report_history
+    assert path.read_text(encoding="utf-8") == payload
+    assert Path(snapshot["datasets"][0]["path"]).is_file()
+
+
+def test_restore_excel_types_with_stale_metadata(tmp_path) -> None:
+    client, sid, root = _setup(tmp_path)
+    buf = io.BytesIO()
+    pd.DataFrame({2024: ["2", "absent", None], 2025: ["a", "b", "c"]}).to_excel(buf, index=False)
+    uploaded = client.post(f"/sessions/{sid}/data", files={"file": ("years.xlsx", buf.getvalue())}).json()
+    did = uploaded["dataset_id"]
+    for kind in ("continuous", "categorical"):
+        edited = client.patch(f"/sessions/{sid}/workspace/{did}/columns", json={"column": "2024", "type": kind})
+        assert edited.status_code == 200
+
+    snapshot = _snapshot(root, sid)
+    snapshot["active_dataset_id"] = "removed"
+    snapshot["datasets"][0]["column_types"].update({"2025": "old_kind", "removed": "text"})
+    (root / sid / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    restarted = TestClient(create_app(data_root=root))
+    workspace = restarted.get(f"/sessions/{sid}/workspace").json()
+    assert workspace["active_dataset_id"] == did
+    profile = workspace["datasets"][0]["profile"]
+    assert profile == edited.json()["profile"]
+    assert profile["columns"]["2024"]["missing"] == 1

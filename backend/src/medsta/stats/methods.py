@@ -2,7 +2,7 @@
 
 每个 handler 接收 (df, step, params)，返回可 JSON 序列化的结果 dict。
 策略链：检验方法选择显式记录每步判定依据（strategy.steps[]），最终方法与次优建议可追溯。
-方法学依据：项目内《医学统计处理流程图》《顶刊统计策略图谱》的终点类型决策表与决策板。
+检验路径写在各函数的策略链里；数值由本模块计算。
 """
 from __future__ import annotations
 

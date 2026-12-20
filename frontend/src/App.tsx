@@ -1,12 +1,14 @@
+import { clearReports, restoreReports, upsertReport } from "./workspace/reportHistory";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BarChart3, Boxes, CloudUpload, MessagesSquare, Wrench } from "lucide-react";
 import { COLUMN_TYPE_LABELS } from "./types";
 import type {
-  ChartConfigRequest, ChatMessage, ExecutionReport, Phase, PlotStyle, PlotSuggestStep,
+  ChartConfigRequest, ChatMessage, Phase, PlotStyle, PlotSuggestStep,
   StepDelivery, TableProfile, TypeReviewRequest, WorkspaceSnapshot, WsEvent, WorkspaceTab,
 } from "./types";
-import { activateWorkspace, cleanupDuplicateSessions, clearWorkspaceOutputs, connectSession, createSession, deleteSession, fetchWorkspace, updateColumnTypes, uploadData, withToken } from "./api/client";
+import { activateWorkspace, cleanupDuplicateSessions, clearWorkspaceOutputs, connectSession, createSession, deleteSession, fetchWorkspace, updateColumnTypes, uploadData } from "./api/client";
 import type { SessionConnection } from "./api/client";
 import ChatPanel from "./chat/ChatPanel";
 import CapabilityDrawer from "./chat/CapabilityDrawer";
@@ -21,21 +23,14 @@ import UploadChoiceDialog from "./components/UploadChoiceDialog";
 import { useFileDrop } from "./hooks/useFileDrop";
 import { listSessions, login } from "./api/client";
 
-function upsertReport(reports: ExecutionReport[], report: ExecutionReport, replaceLast: boolean) {
-  // 按 report_id 去重：刷新回放会重放历史 review_request 帧，快照里的同一份报告也会到，
-  // 不去重就会在右栏堆出重复的统计表/图表
-  if (report.report_id) {
-    const index = reports.findIndex((item) => item.report_id === report.report_id);
-    if (index >= 0) {
-      const next = [...reports];
-      next[index] = report;
-      return next;
-    }
+// 同序号优先采用重启后重算的画像。回放仍保留原始通知与聊天内容。
+function applyProfile(
+  tab: WorkspaceTab, profile: TableProfile, seq: number | undefined, source: "snapshot" | "event",
+): WorkspaceTab {
+  if (seq != null && tab.profileSeq != null) {
+    if (seq < tab.profileSeq || (seq === tab.profileSeq && source === "event")) return tab;
   }
-  const next = [...reports];
-  if (replaceLast && next.length > 0) next[next.length - 1] = report;
-  else next.push(report);
-  return next;
+  return { ...tab, profile, profileSeq: seq ?? tab.profileSeq };
 }
 
 /** 用户动作回放文案：必须与发送时的本地气泡逐字一致，重连才能对上同一条。 */
@@ -148,17 +143,25 @@ function latestPlanSteps(messages: ChatMessage[]): ChainStep[] | null {
 }
 
 export default function App() {
+  // 令牌过期后销毁旧用户的工作区、缓存和连接，重新读取服务端登录方式。
+  const [generation, setGeneration] = useState(0);
+  const resetLogin = useCallback(() => setGeneration((value) => value + 1), []);
+  return <Workbench key={generation} resetLogin={resetLogin} />;
+}
+
+function Workbench({ resetLogin }: { resetLogin: () => void }) {
   const [chatSessions, setChatSessions] = useState<ChatSessionEntry[]>([]);
   // 044 多用户：后端启用 MEDSTA_USERS 时 401 → 登录卡；登录后加载会话列表（含恢复会话）
-  const [authNeeded, setAuthNeeded] = useState(false);
+  const [authNeeded, setAuthNeeded] = useState<"token" | "account" | null>(null);
   const [loginError, setLoginError] = useState("");
   // 「从后端恢复」的会话集合：这些会话首连 WS 发 resume（last_seq=0）全量回放重建历史
   const restoredSessionsRef = useRef<Set<string>>(new Set());
 
-  const loadSessionList = useCallback(async () => {
+  const loadSessionList = useCallback(async (token?: string) => {
     try {
-      const items = await listSessions();
-      setAuthNeeded(false);
+      const items = await listSessions(token);
+      if (token) localStorage.setItem("medsta_token", token);
+      setAuthNeeded(null);
       // 标记恢复会话：首连即回放（本地新建会话没有历史，不回放避免噪音）
       items.forEach((item) => restoredSessionsRef.current.add(item.session_id));
       setChatSessions((prev) => {
@@ -183,7 +186,14 @@ export default function App() {
         setActiveChatId((prev) => prev ?? pick);
       }
     } catch (error) {
-      if ((error as Error).message === "AUTH_REQUIRED") setAuthNeeded(true);
+      const message = (error as Error).message;
+      if (message === "AUTH_REQUIRED" || message === "TOKEN_REQUIRED") {
+        localStorage.removeItem("medsta_token");
+        setAuthNeeded(message === "TOKEN_REQUIRED" ? "token" : "account");
+        if (token) setLoginError("令牌无效，请重新登录");
+      } else if (token) {
+        setLoginError(message);
+      }
     }
   }, []);
 
@@ -193,10 +203,10 @@ export default function App() {
 
   const handleLogin = async (username: string, password: string) => {
     try {
-      const result = await login(username, password);
-      localStorage.setItem("medsta_token", result.token);
+      const token = authNeeded === "token" ? password.trim() : (await login(username, password)).token;
+      if (!token) throw new Error("请输入访问令牌");
       setLoginError("");
-      await loadSessionList();
+      await loadSessionList(token);
     } catch (error) {
       setLoginError((error as Error).message);
     }
@@ -382,6 +392,7 @@ export default function App() {
       }
       return;
     }
+    const profileSeq = (event as WsEvent & { seq?: number }).seq;
     switch (event.type) {
       case "dataset_added": {
         // 插补数据集：追加工作区但不切换 active，避免打断用户当前查看的数据
@@ -394,6 +405,7 @@ export default function App() {
               datasetId,
               name: event.name,
               profile: event.profile,
+              profileSeq,
               reports: [],
               imputed: event.imputed,
               sessionId: ownerSid,
@@ -413,15 +425,15 @@ export default function App() {
         const datasetId = event.dataset_id ?? `ds-${Date.now()}`;
         const name = event.name ?? datasetId;
         setWorkspaces((prev) => {
-          const existing = prev.find((w) => w.datasetId === datasetId);
+          const existing = prev.find((w) => w.sessionId === ownerSid && w.datasetId === datasetId);
           if (existing) {
             return prev.map((w) =>
-              w.datasetId === datasetId ? { ...w, profile: event.profile, name } : w
+              w === existing ? applyProfile({ ...w, name }, event.profile, profileSeq, "event") : w
             );
           }
           return [
             ...prev,
-            { datasetId, name, profile: event.profile, reports: [], sessionId: ownerSid },
+            { datasetId, name, profile: event.profile, profileSeq, reports: [], sessionId: ownerSid },
           ];
         });
         // 激活语义必须与后端 active_dataset_id 一致：首次绑定与显式切换才改激活，
@@ -454,7 +466,11 @@ export default function App() {
       case "type_confirmed": {
         setTypeReviewBySession((prev) => ({ ...prev, [ownerSid]: null }));
         setWorkspaces((prev) =>
-          prev.map((w) => (w.datasetId === (event.dataset_id ?? "") ? { ...w, profile: event.profile } : w))
+          prev.map((w) =>
+            w.sessionId === ownerSid && w.datasetId === event.dataset_id
+              ? applyProfile(w, event.profile, profileSeq, "event")
+              : w
+          )
         );
         // 建议已被消费：清掉，避免用户对着同一批建议二次采纳
         setColumnSuggestionsBySession((prev) => ({ ...prev, [ownerSid]: null }));
@@ -471,7 +487,10 @@ export default function App() {
                 COLUMN_TYPE_LABELS[columnTypes[updated[0]]?.type ?? ""] ?? "已更新"
               }`
             : `${updated.length} 列`;
-        if (source === "type_review") {
+        if (source === "type_review" && event.continues_chat === false) {
+          setPhaseFor(ownerSid, "idle");
+          emit({ role: "system", kind: "notice", content: "变量类型已保存，请重新发送分析目标。" });
+        } else if (source === "type_review") {
           emit({ role: "system", kind: "notice", content: "变量类型已敲定，继续讨论。" });
         } else if (source === "ai") {
           emit({
@@ -539,11 +558,7 @@ export default function App() {
             clearedSeq
           );
         }
-        setWorkspaces((prev) =>
-          prev.map((workspace) =>
-            workspace.sessionId === ownerSid ? { ...workspace, reports: [] } : workspace
-          )
-        );
+        setWorkspaces((prev) => clearReports(prev, ownerSid, clearedSeq));
         emit({
           role: "system",
           kind: "notice",
@@ -552,21 +567,25 @@ export default function App() {
         break;
       }
       case "review_request": {
+        const review = event.summary_only ? { ...event.report, summaryOnly: true } : event.report;
         const replaySeq = (event as unknown as { seq?: number }).seq;
         const clearedAt = outputsClearedSeqRef.current[ownerSid] ?? 0;
         const skipWorkspace =
           typeof replaySeq === "number" && replaySeq <= clearedAt;
         const boundDatasetId =
+          event.report.dataset_id ??
           chatSessionsRef.current.find((c) => c.sessionId === ownerSid)?.datasetId ?? "";
         setWorkspaces((prev) => {
-          if (skipWorkspace) return prev;
+          if (skipWorkspace || event.summary_only) return prev;
+          const incoming = { ...event.report, eventSeq: replaySeq };
           const target =
             prev.find((w) => w.sessionId === ownerSid && w.datasetId === boundDatasetId) ??
-            prev.find((w) => w.sessionId === ownerSid);
+            (event.report.dataset_id ? undefined : prev.find((w) => w.sessionId === ownerSid));
           if (target) {
+            if (replaySeq != null && replaySeq <= (target.reportSeq ?? -1)) return prev;
             return prev.map((w) =>
               w === target
-                ? { ...w, reports: upsertReport(w.reports, event.report, !!event.updated) }
+                ? { ...w, reports: upsertReport(w.reports, incoming, !!event.updated) }
                 : w
             );
           }
@@ -579,25 +598,30 @@ export default function App() {
               datasetId: boundDatasetId || `${PENDING_DATASET_PREFIX}${ownerSid}`,
               name: "分析结果",
               profile: EMPTY_PROFILE,
-              reports: [event.report],
+              reports: [incoming],
             },
           ];
         });
         // 终结事件按 ownerSid 落状态与消息：切走再切回不得卡在 executing/thinking（审查修复）
         setPhaseFor(ownerSid, "idle");
         if (event.updated) {
-          // 回放会先落下失败时的审阅卡。补图成功后这些卡都要换成当前报告，
-          // 否则上面几张仍写着「图表渲染失败」。
+          // 只更新对应轮次的审阅卡，旧版无编号事件只更新最后一张。
           setMessagesBySession((prev) => {
             const list = prev[ownerSid] ?? [];
             let changed = false;
-            const next = list.map((item) => {
+            const lastReview = list.map((item) => item.kind).lastIndexOf("review");
+            const next = list.map((item, index) => {
               if (item.kind !== "review") return item;
+              if (event.report.report_id
+                ? item.report.report_id !== event.report.report_id
+                : index !== lastReview) return item;
+              if (replaySeq != null && item.seq != null && replaySeq <= item.seq) return item;
               changed = true;
               return {
                 ...item,
+                seq: replaySeq ?? item.seq,
                 report: {
-                  ...event.report,
+                  ...review,
                   interpretation: event.report.interpretation ?? item.report.interpretation,
                 },
               };
@@ -606,7 +630,7 @@ export default function App() {
           });
           emit({ role: "system", kind: "notice", content: "补绘图完成，报告已更新。" });
         } else {
-          emit({ role: "system", kind: "review", report: event.report, delivered: false });
+          emit({ role: "system", kind: "review", report: review, delivered: false, seq: replaySeq });
         }
         if (isActive) forceRender((n) => n + 1);
         break;
@@ -770,9 +794,8 @@ export default function App() {
         );
         if (index >= 0) {
           next[index] = {
-            ...next[index],
+            ...applyProfile(next[index], dataset.profile, snapshot.profile_seq, "snapshot"),
             name: dataset.name || next[index].name,
-            profile: dataset.profile,
           };
         } else {
           next.push({
@@ -780,28 +803,15 @@ export default function App() {
             datasetId: dataset.dataset_id,
             name: dataset.name || dataset.dataset_id,
             profile: dataset.profile,
+            profileSeq: snapshot.profile_seq,
             reports: [],
           });
         }
       }
 
-      const targetId = snapshot.active_dataset_id ?? snapshot.datasets[0]?.dataset_id ?? null;
-      const target = next.find((w) => w.sessionId === sid && w.datasetId === targetId);
-      const clearedAt = outputsClearedSeqRef.current[sid] ?? 0;
-      if (clearedAt > 0 && !snapshot.report) {
-        for (const workspace of next) {
-          if (workspace.sessionId === sid) workspace.reports = [];
-        }
-      }
-      if (target) {
-        let reports = clearedAt > 0 && !snapshot.report ? [] : target.reports;
-        for (const report of pendingReports) {
-          if (clearedAt > 0 && !snapshot.report) break;
-          reports = upsertReport(reports, report, false);
-        }
-        if (snapshot.report) reports = upsertReport(reports, snapshot.report, false);
-        target.reports = reports;
-      } else if (pendingReports.length > 0) {
+      const tabs = next.filter(w => w.sessionId === sid);
+      restoreReports(tabs, snapshot, pendingReports, outputsClearedSeqRef.current[sid] ?? 0);
+      if (!tabs.length && pendingReports.length > 0) {
         // 快照里没有任何数据集（异常/被清理）：报告不能随占位一起消失
         next.push({
           sessionId: sid,
@@ -830,11 +840,12 @@ export default function App() {
       sid,
       (event) => {
         const seq = (event as unknown as { seq?: number }).seq;
-        if (typeof seq === "number") lastSeqRef.current[sid] = seq;
+        if (typeof seq === "number") lastSeqRef.current[sid] = Math.max(lastSeqRef.current[sid] ?? 0, seq);
         handlerRef.current(sid, event);
       },
       undefined,
       {
+        compactHistory: true,
         getLastSeq: () => lastSeqRef.current[sid] ?? null,
         // 有已知 seq（重连/切回）或恢复的会话（刷新后）都回放；本地新建不回放
         shouldResume: () =>
@@ -845,7 +856,7 @@ export default function App() {
         // 令牌失效（后端重启后内存令牌表清空）：停止无限重连，回到登录卡
         onAuthError: () => {
           localStorage.removeItem("medsta_token");
-          setAuthNeeded(true);
+          resetLogin();
         },
       }
     );
@@ -856,9 +867,16 @@ export default function App() {
         connSessionRef.current = null;
       }
     };
-  }, [activeChatIdResolved, hydrateWorkspace]);
+  }, [activeChatIdResolved, hydrateWorkspace, resetLogin]);
 
-  const createChatSession = useCallback(async (name = "未绑定"): Promise<string | null> => {
+  const creatingSession = useRef<Promise<string | null> | null>(null);
+  const createChatSession = (name = "未绑定") => {
+    // The workspace upload button is already visible while the new session request is pending.
+    creatingSession.current ??= openChatSession(name).finally(() => { creatingSession.current = null; });
+    return creatingSession.current;
+  };
+
+  const openChatSession = async (name: string): Promise<string | null> => {
     let session_id: string;
     try {
       ({ session_id } = await createSession());
@@ -869,12 +887,15 @@ export default function App() {
       setTimeout(() => setBindingBanner(null), 6000);
       return null;
     }
-    setChatSessions((prev) => [...prev, { sessionId: session_id, datasetId: null, name }]);
-    setActiveChatId(session_id);
-    setBindingBanner(`新会话已创建，当前绑定表格：${name}`);
+    // 完成创建前先切换上传目标，避免下一次文件选择仍从旧会话读取绑定。
+    flushSync(() => {
+      setChatSessions((prev) => [...prev, { sessionId: session_id, datasetId: null, name }]);
+      setActiveChatId(session_id);
+      setBindingBanner(`新会话已创建，当前绑定表格：${name}`);
+    });
     setTimeout(() => setBindingBanner(null), 4000);
     return session_id;
-  }, []);
+  };
 
   // 批次12 会话删除：确认后调 DELETE，清理本地状态并切换活跃会话
   const handleDeleteSession = async (sessionId: string) => {
@@ -989,6 +1010,11 @@ export default function App() {
   const pendingQueueRef = useRef<{ file: File; resolve: () => void }[]>([]);
 
   const requestUpload = (file: File): Promise<void> => {
+    if (creatingSession.current) {
+      return creatingSession.current.then((sessionId) =>
+        sessionId ? handleUpload(file, { sessionId }) : undefined
+      );
+    }
     const current = chatSessionsRef.current.find((c) => c.sessionId === activeChatIdResolved);
     if (!current?.datasetId) return handleUpload(file);
     // 已绑定：挂起等待用户选择，Promise 让 useFileDrop 的顺序处理真正生效
@@ -1023,8 +1049,8 @@ export default function App() {
     target?: { sessionId?: string; forceNew?: boolean },
   ): Promise<void> => {
     setUploading(true);
+    let sid = target?.sessionId ?? activeChatIdResolved;
     try {
-      let sid = target?.sessionId ?? activeChatIdResolved;
       const occupied = Boolean(
         chatSessions.find((c) => c.sessionId === sid)?.datasetId
       );
@@ -1035,19 +1061,20 @@ export default function App() {
         sid = created;
       }
       if (!sid) return; // 类型收窄：上述分支已保证 sid 必有值
-      const becameActive = !occupied; // 后端只为「首个数据集」自动激活
+      const becameActive = !occupied || Boolean(target?.forceNew);
       const result = await uploadData(sid, file);
-      handleEvent(sid, {
+      // 拖放队列会立即处理下一个文件，此时必须已能读到首张表的绑定。
+      const owner = sid;
+      flushSync(() => handleEvent(owner, {
         type: "data_profile",
         dataset_id: result.dataset_id,
         name: file.name,
         profile: result.profile as TableProfile,
         active: becameActive,
-      });
+      }));
     } catch (error) {
       // 上传失败必须可见：走统一错误卡，避免只写 console 后界面无反馈
       const detail = error instanceof Error ? error.message : String(error);
-      const sid = target?.sessionId ?? activeChatIdResolved;
       if (sid) {
         handleEvent(sid, {
           type: "error",
@@ -1122,30 +1149,35 @@ export default function App() {
 
   const handleSuggestTypes = () => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "suggest_column_types" })) return;
     setSuggestingFor(activeChatIdResolved, true);
-    sendWs({ type: "suggest_column_types" });
   };
 
+  const switching = useRef(new Set<string>());
   const sendWs = (event: Record<string, unknown>) => {
-    if (connSessionRef.current === activeChatIdResolved) {
-      connectionRef.current?.send(event);
-    } else {
-      console.error("连接与会话不匹配，消息未发送");
+    if (activeChatIdResolved && switching.current.has(activeChatIdResolved)) {
+      setBindingBanner("正在切换工作表，请稍后重试。");
+      return false;
     }
+    if (connSessionRef.current === activeChatIdResolved && connectionRef.current?.send(event)) return true;
+    setBindingBanner("连接尚未就绪，操作未发送。请在连接恢复后重试。");
+    setTimeout(() => setBindingBanner(null), 5000);
+    return false;
   };
 
   const handleSend = (content: string) => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "chat", content })) return false;
     pushMessage(activeChatIdResolved, { role: "user", kind: "text", content });
     setPhaseFor(activeChatIdResolved, "thinking");
     streamTextRef.current[activeChatIdResolved] = "";
-    sendWs({ type: "chat", content });
+    return true;
   };
 
   const handleConfirm = () => {
+    if (!sendWs({ type: "confirm_plan" })) return;
     setConfirming(true);
     if (activeChatIdResolved) setPhaseFor(activeChatIdResolved, "executing");
-    sendWs({ type: "confirm_plan" });
   };
 
   const handleChartChoice = (payload: {
@@ -1155,16 +1187,17 @@ export default function App() {
     correction: string;
     use_default?: boolean;
   }) => {
+    if (!sendWs({ type: "chart_choice", ...payload })) return;
     setConfirming(true);
     if (activeChatIdResolved) {
       setPhaseFor(activeChatIdResolved, "executing");
       setChartConfigBySession((prev) => ({ ...prev, [activeChatIdResolved]: null }));
     }
-    sendWs({ type: "chart_choice", ...payload });
   };
 
   const handleOption = (optionId: string, content?: string) => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "option", option_id: optionId, content })) return;
     const planMessages = messages.filter((m) => m.kind === "plan");
     const latestPlan = planMessages[planMessages.length - 1];
     const option = latestPlan?.options?.find((item) => item.id === optionId);
@@ -1178,7 +1211,6 @@ export default function App() {
     } else {
       setPhaseFor(activeChatIdResolved, "thinking");
     }
-    sendWs({ type: "option", option_id: optionId, content });
   };
 
   const handleAccept = () => sendWs({ type: "review", decision: "accept" });
@@ -1200,6 +1232,7 @@ export default function App() {
 
   const handleRevise = (note: string) => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "review", decision: "revise", content: note })) return;
     if (note) {
       pushMessage(activeChatIdResolved, { role: "user", kind: "text", content: `修正意见：${note}` });
       // 后端会带着修正意见自动重出方案：先锁卡并进入思考态
@@ -1209,39 +1242,39 @@ export default function App() {
       // 交付态「调整分析方案」：只请求回到讨论，不产生空修正意见
       setPhaseFor(activeChatIdResolved, "idle");
     }
-    sendWs({ type: "review", decision: "revise", content: note });
   };
   const handleInterrupt = () => sendWs({ type: "interrupt" });
   const handleResume = () => sendWs({ type: "resume" });
   const handleTypeConfirm = (types: Record<string, string>) => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "type_confirm", types })) return;
     setPhaseFor(activeChatIdResolved, "thinking");
-    sendWs({ type: "type_confirm", types });
   };
   const handlePlotLater = (stepIndex: number, chartType: string, style?: PlotStyle, method?: string) => {
-    if (activeChatIdResolved) {
-      setPhaseFor(activeChatIdResolved, "executing");
-      setPlotSuggestBySession((prev) => ({ ...prev, [activeChatIdResolved]: null }));
-    }
-    sendWs({
+    if (!sendWs({
       type: "plot_later",
       step_index: stepIndex,
       chart_type: chartType,
       ...(method ? { method } : {}),
       ...(style ?? {}),
-    });
+    })) return;
+    if (activeChatIdResolved) {
+      setPhaseFor(activeChatIdResolved, "executing");
+      setPlotSuggestBySession((prev) => ({ ...prev, [activeChatIdResolved]: null }));
+    }
   };
   /** 047 节点重试：重跑该节点及其依赖下游（没有依赖的已完成节点保留） */
   const handleRetryStep = (index: number) => {
     if (!activeChatIdResolved) return;
+    if (!sendWs({ type: "retry_step", index })) return;
     setPhaseFor(activeChatIdResolved, "executing");
-    sendWs({ type: "retry_step", index });
   };
 
   /** 047 定点修正：补充信息后让模型只重写该节点，再重跑该节点的依赖闭包 */
   const handleAmendStep = (index: number, note: string) => {
     if (!activeChatIdResolved) return;
     const trimmed = note.trim();
+    if (!sendWs({ type: "amend_step", index, note: trimmed })) return;
     if (trimmed) {
       pushMessage(activeChatIdResolved, {
         role: "user",
@@ -1250,7 +1283,6 @@ export default function App() {
       });
     }
     setPhaseFor(activeChatIdResolved, "executing");
-    sendWs({ type: "amend_step", index, note: trimmed });
   };
 
   const handleClearOutputs = async () => {
@@ -1264,11 +1296,7 @@ export default function App() {
           result.outputs_cleared_seq
         );
       }
-      setWorkspaces((prev) =>
-        prev.map((workspace) =>
-          workspace.sessionId === sid ? { ...workspace, reports: [] } : workspace
-        )
-      );
+      setWorkspaces((prev) => clearReports(prev, sid, result.outputs_cleared_seq));
       setBindingBanner("已清空工作台既往产出，导入表格仍保留");
       setTimeout(() => setBindingBanner(null), 4000);
     } catch (error) {
@@ -1279,16 +1307,9 @@ export default function App() {
   };
 
   const handleActivateWorkspace = (datasetId: string) => {
-    // 显式选择立即生效（无论该数据集是否绑定会话）；绑定会话的标签同时切换会话
-    setActiveWorkspaceId(datasetId);
-    const target = chatSessions.find((c) => c.datasetId === datasetId);
-    if (target && target.sessionId !== activeChatIdResolved) {
-      setActiveChatId(target.sessionId);
-    }
-    // 必须同步后端 active_dataset_id：否则画像/方案/执行仍用旧数据集（静默错分析）。
-    // 走 REST 而非 WS：跨会话切标签时 WS 正在重连，消息可能发不出去。
-    const sid = target?.sessionId ?? activeChatIdResolved;
-    if (!sid) return;
+    const sid = activeChatIdResolved;
+    if (!sid || switching.current.has(sid)) return;
+    switching.current.add(sid);
     void activateWorkspace(sid, datasetId)
       .then((result) => {
         handleEvent(sid, { ...result, type: "data_profile", active: true });
@@ -1298,7 +1319,8 @@ export default function App() {
           `切换工作区失败：${error instanceof Error ? error.message : String(error)}`
         );
         setTimeout(() => setBindingBanner(null), 5000);
-      });
+      })
+      .finally(() => switching.current.delete(sid));
   };
 
   // 042 全局拖拽导入：拖数据文件到窗口任意位置即可上传（复用现有上传管道）
@@ -1306,10 +1328,10 @@ export default function App() {
 
   const streamText = activeChatIdResolved ? streamTextRef.current[activeChatIdResolved] ?? "" : "";
   const progress = activeChatIdResolved ? progressRef.current[activeChatIdResolved] ?? null : null;
-  // 直链无法带请求头：多用户模式必须拼 ?token=（否则审阅卡「查看图表」401）
+  // 兼容没有来源标识的旧报告，完整链接由审阅卡生成。
   const artifactBase =
-    activeChat && activeChat.datasetId
-      ? withToken(`/data/${activeChat.sessionId}/${activeChat.datasetId}/artifacts`)
+    activeChat && sessionWorkspaces.length === 1 && activeChat.datasetId === sessionWorkspaces[0].datasetId
+      ? `/data/${activeChat.sessionId}/${activeChat.datasetId}/artifacts`
       : "";
 
   // ---- 三区布局：桌面（lg+）三栏并排可拖拽调宽；窄屏由顶部 Tab 切换单栏 ----
@@ -1405,6 +1427,7 @@ export default function App() {
           }}
           onChartChoice={handleChartChoice}
           artifactBase={artifactBase}
+          outputsClearedSeq={outputsClearedSeqRef.current[activeChat.sessionId]}
           onTypeConfirm={handleTypeConfirm}
           onPlotLater={handlePlotLater}
         />
@@ -1443,8 +1466,7 @@ export default function App() {
       busy={phase === "thinking" || phase === "executing"}
       importSteps={activeChat ? latestPlanSteps(messages) : null}
       onRun={(steps) => {
-        sendWs({ type: "run_chain", steps });
-        setActiveTab("workspace");
+        if (sendWs({ type: "run_chain", steps })) setActiveTab("workspace");
       }}
     />
   );
@@ -1458,7 +1480,7 @@ export default function App() {
           onSubmit={(event) => {
             event.preventDefault();
             void handleLogin(
-              (event.currentTarget.elements.namedItem("username") as HTMLInputElement).value,
+              (event.currentTarget.elements.namedItem("username") as HTMLInputElement | null)?.value ?? "",
               (event.currentTarget.elements.namedItem("password") as HTMLInputElement).value
             );
           }}
@@ -1469,21 +1491,27 @@ export default function App() {
             </div>
             <h1 className="font-display text-base font-bold text-ink">MedSta 课题组工作台</h1>
           </div>
-          <p className="text-xs leading-relaxed text-ink-muted">本服务已启用多用户模式，请使用课题组账号登录。</p>
-          <label htmlFor="login-username" className="sr-only">用户名</label>
-          <input
-            id="login-username"
-            name="username"
-            placeholder="用户名"
-            autoComplete="username"
-            className="min-h-11 w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-base"
-          />
-          <label htmlFor="login-password" className="sr-only">密码</label>
+          {authNeeded === "token" ? (
+            <p className="text-xs text-ink-muted">请输入服务管理员设置的访问令牌。</p>
+          ) : (
+            <>
+              <p className="text-xs leading-relaxed text-ink-muted">本服务已启用多用户模式，请使用课题组账号登录。</p>
+              <label htmlFor="login-username" className="sr-only">用户名</label>
+              <input
+                id="login-username"
+                name="username"
+                placeholder="用户名"
+                autoComplete="username"
+                className="min-h-11 w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-base"
+              />
+            </>
+          )}
+          <label htmlFor="login-password" className="sr-only">{authNeeded === "token" ? "访问令牌" : "密码"}</label>
           <input
             id="login-password"
             name="password"
             type="password"
-            placeholder="密码"
+            placeholder={authNeeded === "token" ? "访问令牌" : "密码"}
             autoComplete="current-password"
             className="min-h-11 w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-base"
           />

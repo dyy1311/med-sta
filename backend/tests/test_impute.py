@@ -156,3 +156,13 @@ def test_missing_without_artifact_dir_does_not_crash(tmp_path) -> None:
     assert result["imputed_dataset"] is None
     assert result["missing_after"]["y"] == 0
     assert any("工作区" in item for item in result["warnings"])
+
+
+def test_repeated_imputation_keeps_prior_dataset(tmp_path):
+    step = _step(["x", "y"], _artifact_dir=str(tmp_path), m=2)
+    frame, _, _ = _frame_with_missing()
+    first = impute(frame, step, step.params)["imputed_dataset"]["path"]
+    original = pd.read_csv(first)
+    second = impute(frame * 2, step, step.params)["imputed_dataset"]["path"]
+    assert first != second
+    pd.testing.assert_frame_equal(pd.read_csv(first), original)

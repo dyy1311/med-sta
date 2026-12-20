@@ -1,9 +1,13 @@
 """017 交付追问：plot_suggest / plot_later 单步补渲染。"""
+import asyncio
+import threading
+
 import pandas as pd
 import pytest
 from agently.core.storage import LocalRecordStore
 
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
+from medsta.errors import AppError, ErrorCode
 from medsta.session.service import SessionService
 
 
@@ -40,7 +44,7 @@ def service(tmp_path):
                               "sex": ["F", "M"] * 3}), dataset_path="mem.csv"
     )
     service.set_column_type(sid, list(
-        __import__("medsta.session.manager", fromlist=["manager"]).manager.get(sid).datasets.keys()
+        service.manager.get(sid).datasets.keys()
     )[0], "value", "continuous")
     return service, sid
 
@@ -77,3 +81,38 @@ async def test_plot_later_renders_and_updates_report(service) -> None:
     assert updated
     step = updated[-1]["report"]["steps"][0]
     assert step["artifact"] and "violin" in step["artifact"]
+
+
+async def test_review_does_not_unlock_pending_plot(service, monkeypatch, tmp_path) -> None:
+    service, sid = service
+    sent, send = _collector()
+    await service.handle(sid, {"type": "chat", "content": "比较两组"}, send)
+    await service.wait_idle(sid)
+    await service.handle(sid, {"type": "confirm_plan"}, send)
+    await service.wait_idle(sid)
+
+    rendering = asyncio.Event()
+    resume = threading.Event()
+    loop = asyncio.get_running_loop()
+
+    def render(*args, **kwargs):
+        loop.call_soon_threadsafe(rendering.set)
+        assert resume.wait(5)
+        return tmp_path / "plot.png"
+
+    monkeypatch.setattr("medsta.stats.plotting.render_chart", render)
+    edit = asyncio.create_task(service.handle(
+        sid, {"type": "plot_later", "step_index": 0, "chart_type": "violin"}, send
+    ))
+    try:
+        await asyncio.wait_for(rendering.wait(), 3)
+        await service.handle(sid, {"type": "review", "decision": "accept"}, send)
+        assert sent[-1]["type"] == "delivered"
+        with pytest.raises(AppError) as error:
+            await service.clear_workspace_outputs(sid)
+        assert error.value.code == ErrorCode.SESSION_BUSY
+    finally:
+        resume.set()
+        await edit
+    await service.clear_workspace_outputs(sid)
+    assert sid not in service.reports

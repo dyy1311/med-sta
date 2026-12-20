@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from medsta.agents.discussion import AnalysisPlan, PlanStep
 from medsta.app import create_app
 from medsta.pipeline.executor import PipelineExecutor
-from medsta.session.manager import manager
 from tests.helpers import CSV, collect_until, fake_agent, upload_csv
 
 TWO_STEP_PLAN = {
@@ -104,7 +103,6 @@ def test_executor_reports_each_step(tmp_path, monkeypatch) -> None:
 
 def test_step_result_frames_streamed(tmp_path) -> None:
     """B4: 执行期下发 step_result 帧（含 index/total/step 结果），早于 review_request。"""
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     client.app.state.service.set_agent(fake_agent(TWO_STEP_PLAN))
     session_id = client.post("/sessions").json()["session_id"]
@@ -145,9 +143,6 @@ def test_step_result_frames_streamed(tmp_path) -> None:
 
 
 def _drive_to_review(client, session_id):
-    from medsta.session.manager import manager as mgr
-
-    mgr.get(session_id)
     ws = client.websocket_connect(f"/ws/{session_id}")
     conn = ws.__enter__()
     conn.send_json({"type": "chat", "content": "分析 value 并按 group 比较"})
@@ -177,7 +172,6 @@ def _drive_to_review(client, session_id):
 
 def test_retry_step_reruns_node_and_downstream(tmp_path) -> None:
     """B6: 失败节点可单独重试（含下游），逐节点交付更新后的结果。"""
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     service = client.app.state.service
     service.set_agent(fake_agent(TWO_STEP_PLAN))
@@ -187,7 +181,7 @@ def test_retry_step_reruns_node_and_downstream(tmp_path) -> None:
     ws, conn = _drive_to_review(client, session_id)
     try:
         # 人为把一个已成功节点改成失败（模拟执行期报错后的状态）
-        service._reports[session_id]["steps"][1] = {
+        service.reports[session_id]["steps"][1] = {
             "title": "组间比较",
             "method": "group_compare",
             "status": "failed",
@@ -202,14 +196,13 @@ def test_retry_step_reruns_node_and_downstream(tmp_path) -> None:
         assert step_frames[0]["index"] == 1
         assert step_frames[0]["step"]["status"] == "success"
         assert step_frames[0]["step"]["updated"] is True
-        assert service._reports[session_id]["steps"][1]["status"] == "success"
+        assert service.reports[session_id]["steps"][1]["status"] == "success"
     finally:
         ws.__exit__(None, None, None)
 
 
 def test_retry_step_rejects_bad_index(tmp_path) -> None:
     """B6: 越界序号返回 INVALID_PARAM，不动报告。"""
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     service = client.app.state.service
     service.set_agent(fake_agent(TWO_STEP_PLAN))
@@ -255,7 +248,6 @@ class _AmendAgent:
 
 def test_amend_step_reruns_node_with_context(tmp_path) -> None:
     """B7: amend_step 把「图 + 该节点 + 错误 + 用户补充」交给模型，修正后重跑该节点。"""
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     service = client.app.state.service
     service.set_agent(fake_agent(TWO_STEP_PLAN))
@@ -266,7 +258,7 @@ def test_amend_step_reruns_node_with_context(tmp_path) -> None:
     try:
         agent = _AmendAgent()
         service.set_agent(agent)
-        service._reports[session_id]["steps"][1] = {
+        service.reports[session_id]["steps"][1] = {
             "title": "组间比较",
             "method": "group_compare",
             "status": "failed",
@@ -300,7 +292,6 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
     """重跑下游必须用上游清洗后的表，并清掉上下文里过期的失败记录。"""
     from medsta.session.context import NODE_DONE, NODE_FAILED
 
-    manager.clear()
     plan = {
         "message": "先标准化再描述",
         "steps": [
@@ -332,7 +323,7 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
 
     ws, conn = _drive_to_review(client, session_id)
     try:
-        first = service._reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
+        first = service.reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
         assert first == pytest.approx(0.0, abs=1e-6)
 
         context = service._contexts.find(session_id)
@@ -342,7 +333,7 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
         conn.send_json({"type": "retry_step", "index": 1})
         collect_until(conn, {"review_request"})
 
-        again = service._reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
+        again = service.reports[session_id]["steps"][1]["result"]["stats"]["value"]["mean"]
         # 原始 value 均值是 4；若没重放标准化，这里会回到 4
         assert again == pytest.approx(0.0, abs=1e-6)
         assert context.node_states[1] == NODE_DONE
@@ -353,7 +344,6 @@ def test_retry_replays_upstream_frame_and_clears_stale_error(tmp_path) -> None:
 
 def test_amend_step_without_model_reports_unavailable(tmp_path) -> None:
     """B7: 模型未配置时明确报 MODEL_UNAVAILABLE，不改动方案。"""
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     service = client.app.state.service
     service.set_agent(fake_agent(TWO_STEP_PLAN))

@@ -1,3 +1,4 @@
+import { withToken } from "../api/client";
 import { Download, Maximize2, X } from "lucide-react";
 import { useState } from "react";
 import { CHART_OPTIONS } from "../chat/chartOptions";
@@ -38,7 +39,7 @@ export default function ChartCard({
   const [draftType, setDraftType] = useState(chartType ?? "");
   const typeOptions = (chartChoices ?? []).filter((item) => item && item !== "none");
   const choices = typeOptions.length > 0 ? typeOptions : chartType ? [chartType] : [];
-  const fileUrl = `${baseUrl}/${filename}`;
+  const fileUrl = withToken(`${baseUrl}/${filename}`);
   const src = cacheRev
     ? `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}rev=${cacheRev}`
     : fileUrl;

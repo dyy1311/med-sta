@@ -1,22 +1,22 @@
-"""1009 例基线数据全量冒烟（spec 024）。
+"""运行统计流程检查。Run a statistical smoke test on the synthetic sample.
 
-手动运行，不入 CI：验证真实规模下的画像、统计描述、多组比较与卡方耗时和结果合理性。
     python scripts/smoke_baseline.py
+    python scripts/smoke_baseline.py example.xlsx
 """
 from __future__ import annotations
 
+import argparse
 import pathlib
 import time
 
 import pandas as pd
-
 from medsta.agents.discussion import PlanStep
 from medsta.data.profiler import profile_dataframe
 from medsta.stats.descriptive import descriptive_stats
 from medsta.stats.methods import anova, chi_square
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "docs" / "1.基线数据（1009例）.xlsx"
+SAMPLE = ROOT / "backend/tests/fixtures/baseline_sample.csv"
 
 
 def _step(tool: str, targets: list[str], **params) -> PlanStep:
@@ -31,8 +31,12 @@ def _step(tool: str, targets: list[str], **params) -> PlanStep:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", nargs="?", type=pathlib.Path, default=SAMPLE,
+                        help="与样例同列名的文件 / CSV or Excel with the sample columns")
+    source = parser.parse_args().source
     started = time.perf_counter()
-    frame = pd.read_excel(SOURCE, sheet_name="Sheet1")
+    frame = pd.read_csv(source) if source.suffix.lower() == ".csv" else pd.read_excel(source)
     profile = profile_dataframe(frame)
     print(f"read+profile: {time.perf_counter() - started:.2f}s rows={profile.row_count} cols={profile.column_count}")
     print("types:", {name: column.type for name, column in list(profile.columns.items())[:6]}, "...")

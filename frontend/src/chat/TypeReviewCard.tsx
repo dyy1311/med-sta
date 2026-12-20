@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, Tags } from "lucide-react";
-import { COLUMN_TYPE_LABELS, type ColumnType, type TypeReviewRequest } from "../types";
-
-const SELECTABLE: ColumnType[] = ["continuous", "ordinal", "categorical", "index"];
+import { COLUMN_TYPE_OPTIONS, type TypeReviewRequest } from "../types";
 
 interface Props {
   request: TypeReviewRequest;
@@ -44,15 +42,16 @@ export default function TypeReviewCard({ request, submitting, onConfirm }: Props
               <span className="text-[11px] text-warn">缺失 {col.missing}</span>
             )}
             <select
+              aria-label={`${col.name} 的列类型`}
               value={types[col.name] ?? col.type}
               onChange={(event) =>
                 setTypes((prev) => ({ ...prev, [col.name]: event.target.value }))
               }
               className="cursor-pointer rounded-md border border-ink/15 bg-white px-2 py-1 text-xs outline-none focus:border-primary"
             >
-              {SELECTABLE.map((type) => (
+              {COLUMN_TYPE_OPTIONS.map(([type, label]) => (
                 <option key={type} value={type}>
-                  {COLUMN_TYPE_LABELS[type] ?? type}
+                  {label}
                 </option>
               ))}
             </select>

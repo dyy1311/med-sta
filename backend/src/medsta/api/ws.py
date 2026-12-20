@@ -13,7 +13,6 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from medsta.errors import AppError, ErrorCode
-from medsta.session.manager import manager
 
 router = APIRouter()
 
@@ -30,7 +29,7 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
         username = getattr(websocket.app.state, "user_tokens", {}).get(
             websocket.query_params.get("token") or ""
         )
-        session_for_ws = manager.get(session_id)
+        session_for_ws = websocket.app.state.service.manager.get(session_id)
         if username is None or session_for_ws is None or session_for_ws.owner != username:
             await websocket.close(code=4403, reason="无权访问该会话")
             return
@@ -45,6 +44,11 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
     send_lock = asyncio.Lock()
 
     async def send(message: dict) -> None:
+        # 后台任务的生命周期可能长于首次连接。只提交一次，并投递给当前在线的会话。
+        frame = await service.broadcast(session_id, message)
+        logger.info("ws sent %s (seq=%s)", frame.get("type"), frame.get("seq"))
+
+    async def reply(message: dict) -> None:
         async with send_lock:
             frame = event_log.commit(session_id, message)
             await websocket.send_json(frame)
@@ -88,12 +92,17 @@ async def session_ws(websocket: WebSocket, session_id: str) -> None:
             # 035 断线重连：客户端带 last_seq 时先补发缺口帧（原帧原 seq，绕过包装）
             last_seq = event.get("last_seq")
             if event.get("type") == "resume" and isinstance(last_seq, int):
-                for frame in event_log.read_after(session_id, last_seq):
+                for frame in event_log.read_after(
+                    session_id, last_seq,
+                    compact=event.get("history") == "compact" and last_seq == 0,
+                    latest_id=service.reports.get(session_id, {}).get("report_id"),
+                ):
                     async with send_lock:
                         await websocket.send_json(frame)
 
             try:
-                await service.handle(session_id, event, send)
+                # 恢复请求的快照和应答只属于发起恢复的连接。
+                await service.handle(session_id, event, reply if event.get("type") == "resume" else send)
             except AppError as exc:
                 await send(exc.to_event())
             except WebSocketDisconnect:

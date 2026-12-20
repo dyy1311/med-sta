@@ -1,14 +1,12 @@
 """分析报告导出路由（040）：风格（academic/lite）× 格式（docx/pdf/md）。"""
 from __future__ import annotations
 
-import pathlib
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 from medsta.reporting import build_report_document, render_docx, render_markdown, render_pdf
-from medsta.session.manager import manager
 
 router = APIRouter()
 
@@ -30,24 +28,21 @@ def export_report(
     if format not in _FORMATS:
         raise HTTPException(status_code=400, detail=f"未知格式：{format}（可选 {'/'.join(_FORMATS)}）")
 
-    if report_id:
-        report = service.report_history.get(session_id, {}).get(report_id)
-    else:
-        report = service.reports.get(session_id)
+    report, data, plan = service.export_source(session_id, report_id)
     if not report:
-        raise HTTPException(status_code=404, detail="该会话暂无可导出的分析报告")
+        detail = "历史报告不可用，请确认编号或在原表重新分析" if report_id else "该会话暂无可导出的分析报告"
+        raise HTTPException(status_code=404, detail=detail)
 
-    session = manager.get(session_id)
-    plan = service.plans.get(session_id)
-    artifact_dir = pathlib.Path(session.data.artifact_dir) if session and session.data else None
-    label = session.data.name if session and session.data else session_id
+    if data is None:
+        raise HTTPException(status_code=404, detail="缺少报告来源，请使用原工作表重新分析")
+    label = data.name or session_id
 
     document = build_report_document(
         session_label=label,
         plan=plan,
         report=report,
         style=style,
-        artifact_dir=artifact_dir,
+        artifact_dir=data.artifact_dir,
     )
     safe_name = quote(f"分析报告-{label[:20]}")
 

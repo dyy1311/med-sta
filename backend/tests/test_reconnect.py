@@ -111,7 +111,6 @@ def test_replay_after_backend_restart(tmp_path) -> None:
         _drive_to_plan(ws)
     max_seq_before = max(f["seq"] for f in _frames_from_events(root, session_id))
 
-    manager_clear()
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume", "last_seq": 0})
@@ -123,12 +122,6 @@ def test_replay_after_backend_restart(tmp_path) -> None:
                 got_plan = True
                 break
         assert got_plan
-
-
-def manager_clear() -> None:
-    from medsta.session.manager import manager
-
-    manager.clear()
 
 
 def test_resume_without_last_seq_unchanged(tmp_path) -> None:
@@ -154,11 +147,10 @@ def test_resume_without_last_seq_unchanged(tmp_path) -> None:
         ws.send_json({"type": "review", "decision": "accept"})
         until({"delivered"})
 
-    from medsta.session.manager import SessionStatus, manager
+    from medsta.session.manager import SessionStatus
 
-    assert manager.get(session_id).status == SessionStatus.DELIVERED
+    assert client.app.state.service.manager.get(session_id).status == SessionStatus.DELIVERED
 
-    manager_clear()
     restarted = TestClient(create_app(data_root=root))
     with restarted.websocket_connect(f"/ws/{session_id}") as ws:
         ws.send_json({"type": "resume"})
@@ -246,3 +238,66 @@ def test_event_log_rotation(tmp_path, monkeypatch) -> None:
     # 计数器内存值不受轮转影响：继续 commit 时 seq 续接
     frame = log.commit("s-rot", {"type": "progress", "index": 8})
     assert frame["seq"] == 9
+
+
+def test_profile_seq_survives_restart(client, session_id, data_root) -> None:
+    dataset = upload_csv(client, session_id)
+    url = f"/sessions/{session_id}/workspace"
+    assert client.get(url).json()["profile_seq"] == 0
+    result = client.patch(f"{url}/{dataset['dataset_id']}/columns", json={"types": {"value": "ordinal"}})
+    assert result.status_code == 200
+    event = _frames_from_events(data_root, session_id)[-1]
+    assert event["type"] == "type_confirmed"
+    restored = TestClient(create_app(data_root=data_root))
+    assert restored.get(url).json()["profile_seq"] == event["seq"]
+    with restored.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "resume", "last_seq": 0})
+        assert ws.receive_json() == event
+
+
+def test_background_delivery_follows_reconnected_browser(client, session_id, app, monkeypatch):
+    """A pending task must deliver through the replacement connection, even before a refresh."""
+    service = app.state.service
+    pending = []
+
+    async def handle(sid, event, send):
+        if event["type"] == "start":
+            pending.append(send)
+            await send({"type": "progress"})
+        else:
+            await pending.pop()({"type": "review_request", "report": {"report_id": "run-1"}})
+            await send({"type": "resumed"})
+
+    monkeypatch.setattr(service, "handle", handle)
+    with client.websocket_connect(f"/ws/{session_id}") as first:
+        first.send_json({"type": "start"})
+        assert first.receive_json()["type"] == "progress"
+    with client.websocket_connect(f"/ws/{session_id}") as second:
+        second.send_json({"type": "resume"})
+        assert second.receive_json()["type"] == "review_request"
+        assert second.receive_json()["type"] == "resumed"
+    assert [e["type"] for e in service.event_log.read_after(session_id, 0)].count("review_request") == 1
+
+
+def test_draft_cannot_run_on_another_table_with_the_same_columns(client, session_id, app, data_root):
+    sid = session_id
+    app.state.service.set_agent(fake_agent(PLAN_TABLE_ONLY))
+    upload_csv(client, sid, name="first.csv")
+    other = upload_csv(client, sid, name="second.csv")["dataset_id"]
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        _drive_to_plan(ws)
+    assert client.post(f"/sessions/{sid}/workspace/{other}/activate").is_success
+    for browser in (client, TestClient(create_app(data_root=data_root))):
+        with browser.websocket_connect(f"/ws/{sid}") as ws:
+            ws.send_json({"type": "confirm_plan"})
+            response = ws.receive_json()
+            assert response["type"] == "error" and "原工作表" in response["message"]
+
+
+def test_replayed_type_confirmation_without_pending_chat_does_not_leave_ui_waiting(client, session_id):
+    upload_csv(client, session_id)
+    with client.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "type_confirm", "types": {"age": "continuous"}})
+        result = ws.receive_json()
+        assert result["type"] == "type_confirmed"
+        assert result["continues_chat"] is False

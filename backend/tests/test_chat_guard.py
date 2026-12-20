@@ -6,7 +6,6 @@ import pytest
 from agently.core.storage import LocalRecordStore
 
 from medsta.agents.discussion import DiscussionAgent
-from medsta.session.manager import manager
 from medsta.session.service import SessionService
 from tests.helpers import PLAN_TABLE_ONLY, fake_agent
 
@@ -18,7 +17,7 @@ def service_env(tmp_path):
     session_id = service.create_session()
     df = pd.DataFrame({"group": ["A", "B"], "value": [1.0, 2.0]})
     service.attach_dataframe(session_id, df=df, dataset_path="mem.csv")
-    manager.get(session_id).data.type_confirmed = True
+    service.manager.get(session_id).data.type_confirmed = True
     return service, session_id
 
 

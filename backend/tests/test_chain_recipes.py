@@ -142,9 +142,6 @@ def _client_with_data(tmp_path):
     from fastapi.testclient import TestClient
 
     from medsta.app import create_app
-    from medsta.session.manager import manager
-
-    manager.clear()
     client = TestClient(create_app(data_root=tmp_path / "sessions"))
     session_id = client.post("/sessions").json()["session_id"]
     upload = client.post(

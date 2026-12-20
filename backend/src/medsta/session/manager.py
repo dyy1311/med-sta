@@ -57,6 +57,7 @@ class Session:
     datasets: dict = field(default_factory=dict)  # dataset_id -> SessionData
     active_dataset_id: str | None = None
     plan: object | None = None
+    plan_dataset_id: str | None = None
     messages: list = field(default_factory=list)
 
     @property
@@ -160,9 +161,5 @@ class SessionManager:
         return session
 
     def clear(self) -> None:
-        """清空全部会话（测试接缝：模块级单例需在用例间隔离）。"""
+        """清空本实例管理的会话。"""
         self._sessions.clear()
-
-
-manager = SessionManager()
-

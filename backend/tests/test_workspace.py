@@ -1,11 +1,16 @@
 """012 多工作区：多数据集上传/激活/按激活工作区执行。"""
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from agently.core.storage import LocalRecordStore
+from fastapi.testclient import TestClient
 
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent, PlanOption, PlanStep
-from medsta.session.manager import manager
+from medsta.app import create_app
+from medsta.session.manager import SessionManager
 from medsta.session.service import SessionService
+from tests.helpers import collect_until, upload_csv
 
 
 class _FakeGateway:
@@ -35,6 +40,7 @@ def service(tmp_path):
 
 def test_manager_multiple_datasets() -> None:
     """B1: 同一会话两次上传得到两个不同 dataset_id"""
+    manager = SessionManager()
     session = manager.create_session()
     df1 = pd.DataFrame({"age": [1.0, 2.0]})
     df2 = pd.DataFrame({"age": [3.0, 4.0, 5.0]})
@@ -77,3 +83,55 @@ def _collector():
         sent.append(message)
 
     return sent, _send
+
+
+def test_clear_outputs_preserves_datasets(client, session_id, data_root) -> None:
+    original = upload_csv(client, session_id, b"age\n25\n25\n32\n41\n")
+    workspace = f"/sessions/{session_id}/workspace"
+    with client.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "run_chain", "steps": [
+            {"method": "dedupe", "target_columns": [], "chart_type": "none"},
+            {"method": "describe", "target_columns": ["age"], "chart_type": "histogram"},
+        ]})
+        _, review = collect_until(ws, {"review_request"})
+        assert review["type"] == "review_request"
+        assert all(step["status"] == "success" for step in review["report"]["steps"])
+        _, added = collect_until(ws, {"dataset_added"})
+        ws.send_json({"type": "review", "decision": "accept"})
+        _, delivered = collect_until(ws, {"delivered"})
+        assert delivered["type"] == "delivered"
+
+    session = client.app.state.service.manager.get(session_id)
+    chart = session.data.artifact_dir / review["report"]["steps"][1]["artifact"]
+    assert chart.is_file()
+    paths = [Path(d.dataset_path) for d in session.datasets.values()]
+    originals = [p.read_bytes() for p in paths]
+    result = client.delete(f"{workspace}/outputs")
+    assert result.status_code == 200
+    seq = result.json()["outputs_cleared_seq"]
+    assert seq > 0 and not chart.exists()
+    assert [p.read_bytes() for p in paths] == originals
+    assert client.get(f"/export/{session_id}/1?report_id={review['report']['report_id']}").status_code == 404
+
+    restarted = TestClient(create_app(data_root=data_root))
+    snapshot = restarted.get(workspace).json()
+    assert snapshot["report"] is None and snapshot["outputs_cleared_seq"] == seq
+    assert {d["dataset_id"]: d["profile"]["row_count"] for d in snapshot["datasets"]} == {
+        original["dataset_id"]: 4, added["dataset_id"]: 3,
+    }
+
+
+def test_clear_busy_returns_conflict(client, session_id) -> None:
+    upload_csv(client, session_id)
+    workspace = f"/sessions/{session_id}/workspace"
+    with client.websocket_connect(f"/ws/{session_id}") as ws:
+        ws.send_json({"type": "run_chain", "steps": [
+            {"method": "describe", "target_columns": ["value"], "chart_type": "histogram"},
+        ]})
+        _, review = collect_until(ws, {"review_request"})
+        directory = client.app.state.service.manager.get(session_id).data.artifact_dir
+        chart = directory / review["report"]["steps"][0]["artifact"]
+        before = chart.read_bytes()
+        assert client.delete(f"{workspace}/outputs").status_code == 409
+        assert chart.read_bytes() == before
+        assert client.get(workspace).json()["report_id"] == review["report"]["report_id"]

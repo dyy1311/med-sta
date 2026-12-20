@@ -7,7 +7,6 @@ import pandas as pd
 from agently.core.storage import LocalRecordStore
 
 from medsta.agents.discussion import AnalysisPlan, DiscussionAgent
-from medsta.session.manager import manager
 from medsta.session.service import SessionService
 from tests.conftest import RecordingFakeRequest
 
@@ -54,8 +53,8 @@ async def test_two_sessions_keep_plans_and_events_separate(tmp_path) -> None:
     df = pd.DataFrame({"value": [1.5, 2.5, 3.5, 4.5], "group": ["a", "a", "b", "b"]})
     service.attach_dataframe(sid_a, df=df, dataset_path="a.csv", name="a.csv")
     service.attach_dataframe(sid_b, df=df.head(3), dataset_path="b.csv", name="b.csv")
-    manager.get(sid_a).data.type_confirmed = True
-    manager.get(sid_b).data.type_confirmed = True
+    service.manager.get(sid_a).data.type_confirmed = True
+    service.manager.get(sid_b).data.type_confirmed = True
 
     sent_a, send_a = _collector()
     sent_b, send_b = _collector()
@@ -67,8 +66,8 @@ async def test_two_sessions_keep_plans_and_events_separate(tmp_path) -> None:
     plan_a = [message for message in sent_a if message["type"] == "plan"]
     plan_b = [message for message in sent_b if message["type"] == "plan"]
     assert len(plan_a) == 1 and len(plan_b) == 1
-    assert isinstance(manager.get(sid_a).plan, AnalysisPlan)
-    assert isinstance(manager.get(sid_b).plan, AnalysisPlan)
+    assert isinstance(service.manager.get(sid_a).plan, AnalysisPlan)
+    assert isinstance(service.manager.get(sid_b).plan, AnalysisPlan)
 
     records_a = await store.search(
         filters={"collection": "sessions", "scope.session_id": sid_a}
@@ -101,8 +100,8 @@ def test_activate_workspace_switches_profile(client, session_id: str) -> None:
     assert body["dataset_id"] == second["dataset_id"]
     assert body["name"] == "second.csv"
     assert list(body["profile"]["columns"]) == ["bp"]
-    assert manager.get(session_id).active_dataset_id == second["dataset_id"]
-    assert manager.get(session_id).datasets[first["dataset_id"]].df.shape == (3, 1)
+    assert client.app.state.service.manager.get(session_id).active_dataset_id == second["dataset_id"]
+    assert client.app.state.service.manager.get(session_id).datasets[first["dataset_id"]].df.shape == (3, 1)
 
 
 def test_patch_column_type_confirms_and_recomputes(client, session_id: str) -> None:
@@ -124,7 +123,7 @@ def test_patch_column_type_confirms_and_recomputes(client, session_id: str) -> N
     assert profile["columns"]["grade"]["type"] == "continuous"
     assert profile["columns"]["grade"]["stats"]["mean"] == 2.5
     assert profile["type_confirmed"] is True
-    assert manager.get(session_id).datasets[dataset_id].type_confirmed is True
+    assert client.app.state.service.manager.get(session_id).datasets[dataset_id].type_confirmed is True
 
 
 def test_patch_column_type_error_paths(client, session_id: str) -> None:

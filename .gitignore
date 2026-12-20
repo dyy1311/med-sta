@@ -33,14 +33,28 @@ backend/data/
 logs/
 *.sqlite3
 
-# 大文件与教材全文（仅本地参考，不入库）
-docs/*.pdf
-docs/Medical_Statistics_LiKang_8ed_demo.clean.md
+# 本地数据和文档草稿 / Local data and drafts
+/docs/*.pdf
+/docs/*.clean.md
+/docs/*.xls
+/docs/*.xlsx
+/docs/*.html
+CODEBUDDY.md
+TO_DO.md
+docs/architecture.md
+docs/handbook.md
+docs/design-notes.md
+docs/timeline.md
+docs/evaluation-report.md
+docs/tools.md
+docs/statistics-methods.md
+spec/done/
+spec/archived/
 
 # IDE / 系统
 .idea/
 .vscode/
 .DS_Store
 
-# AI 协作工具产物（计划文件，不入库）
+# 开发工具缓存 / Tool caches
 .codebuddy/

@@ -41,7 +41,7 @@ export interface Props {
     use_default?: boolean;
   }) => void;
   onUpload: (file: File) => void;
-  onSend: (content: string) => void;
+  onSend: (content: string) => boolean | void;
   onConfirm: () => void;
   onAccept: () => void;
   onRevise: (note: string) => void;
@@ -50,6 +50,7 @@ export interface Props {
   onGoWorkspace: () => void;
   onResume: () => void;
   artifactBase: string;
+  outputsClearedSeq?: number;
 }
 
 export default function ChatPanel({
@@ -80,6 +81,7 @@ export default function ChatPanel({
   onPlotLater,
   onChartChoice,
   artifactBase,
+  outputsClearedSeq = 0,
 }: Props) {
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -97,8 +99,7 @@ export default function ChatPanel({
   const submit = () => {
     const content = draft.trim();
     if (!content || busy || awaitingChartConfig) return;
-    onSend(content);
-    setDraft("");
+    if (onSend(content) !== false) setDraft("");
   };
 
   return (
@@ -180,6 +181,7 @@ export default function ChatPanel({
               delivered={message.delivered}
               sessionId={sessionId}
               artifactBase={artifactBase}
+              chartsCleared={outputsClearedSeq > 0 && (message.seq ?? 0) <= outputsClearedSeq}
               onAccept={onAccept}
               onRevise={onRevise}
               onGoWorkspace={onGoWorkspace}
@@ -189,7 +191,12 @@ export default function ChatPanel({
         })}
 
         {typeReview && (
-          <TypeReviewCard request={typeReview} submitting={phase === "thinking"} onConfirm={onTypeConfirm} />
+          <TypeReviewCard
+            key={`${sessionId}:${typeReview.dataset_id ?? datasetId}`}
+            request={typeReview}
+            submitting={phase === "thinking"}
+            onConfirm={onTypeConfirm}
+          />
         )}
 
         {plotSuggest && plotSuggest.length > 0 && (

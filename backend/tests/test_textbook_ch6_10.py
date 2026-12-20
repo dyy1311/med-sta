@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import pathlib
+import runpy
 
 import numpy as np
 import pandas as pd
@@ -147,12 +148,20 @@ def test_kendall_tau_reported() -> None:
     assert "Kendall" in result["method_note"]
 
 
+def test_baseline_fixture_is_reproducible() -> None:
+    script = FIXTURES.parents[2] / "scripts" / "derive_baseline_fixture.py"
+    generate = runpy.run_path(str(script))["synthetic_baseline"]
+    actual = pd.read_csv(FIXTURES / "baseline_sample.csv", encoding="utf-8-sig")
+    assert actual.equals(generate()), "Regenerate the synthetic sample with scripts/derive_baseline_fixture.py"
+
+
 def test_baseline_fixture_runs_group_compare() -> None:
-    """B20: 真实基线夹具可直接用于多组比较，不依赖 docs 路径。"""
+    """五组等量样本可用于多组比较。"""
     frame = pd.read_csv(FIXTURES / "baseline_sample.csv", encoding="utf-8-sig")
 
     assert frame.shape[0] == 60
     assert set(frame["手术方式"].unique()) == {0, 1, 2, 3, 4}
+    assert frame["手术方式"].value_counts().eq(12).all()
 
     step = _step("anova", ["年龄"], group_column="手术方式")
     result = methods.anova(frame, step, step.params)

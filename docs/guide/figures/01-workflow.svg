@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="746" viewBox="0 0 1040 746" lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">从一张表到一份报告</title>
+<desc id="desc">选择手动装配或对话拟定方案。两条路径都在本机计算。</desc>
+<defs>
+  <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#537282"/></marker>
+  <style>text{font-family:Arial,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}</style>
+</defs>
+<rect x="0" y="0" width="1040" height="746" rx="22" fill="#f1f6f7" stroke="none" stroke-width="1.5"/>
+<rect x="32" y="27" width="54" height="54" rx="13" fill="#00685b" stroke="none" stroke-width="1.5"/>
+<rect x="44" y="54" width="7" height="15" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<rect x="55" y="38" width="7" height="31" rx="3" fill="#96f1cc" stroke="none" stroke-width="1.5"/>
+<rect x="66" y="46" width="7" height="23" rx="3" fill="white" stroke="none" stroke-width="1.5"/>
+<text x="104" y="52" font-weight="700" font-size="30" fill="#102d42" text-anchor="start" data-max="710">从一张表到一份报告</text>
+<text x="104" y="81" font-weight="400" font-size="18" fill="#385667" text-anchor="start" data-max="890">选择手动装配或对话拟定方案。两条路径都在本机计算。</text>
+<text x="1006" y="47" font-weight="700" font-size="18" fill="#00685b" text-anchor="end" data-max="190">MedSta   /   01</text>
+<rect x="32" y="106" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="145" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">01   导入一张表</text>
+<text x="56" y="176" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">CSV   /   XLSX   /   XLS</text>
+<text x="364" y="145" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">新建会话，核对行数、缺失值和列类型。</text>
+<text x="364" y="175" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">一个会话可保存多张表，每次使用当前表。</text>
+<path d="M520 200V221H270V243" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M520 221H770V243" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="246" width="476" height="174" rx="15" fill="#e2f4ee" stroke="#b5dfd1" stroke-width="1.5"/>
+<text x="54" y="282" font-weight="700" font-size="23" fill="#00685b" text-anchor="start" data-max="432">02 A   工具装配</text>
+<text x="54" y="312" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="432">无需模型</text>
+<text x="54" y="352" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">选择方法和列，按顺序添加到工作链。</text>
+<text x="54" y="381" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">也可以直接载入已保存的模板。</text>
+<text x="54" y="410" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">检查参数并执行。</text>
+<rect x="532" y="246" width="476" height="174" rx="15" fill="#f6f1fd" stroke="#d8caec" stroke-width="1.5"/>
+<text x="554" y="282" font-weight="700" font-size="23" fill="#674399" text-anchor="start" data-max="432">02 B   对话分析</text>
+<text x="554" y="312" font-weight="600" font-size="18" fill="#674399" text-anchor="start" data-max="432">需要模型服务</text>
+<text x="554" y="352" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">描述分析目标，确认列类型。</text>
+<text x="554" y="381" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">核对建议的步骤、方法依据和原表。</text>
+<text x="554" y="410" font-weight="400" font-size="19" fill="#102d42" text-anchor="start" data-max="432">确认方案，按需选择出图配置。</text>
+<path d="M270 420V442H520V462" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<path d="M770 420V442H520V462" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="465" width="976" height="94" rx="15" fill="#102d42" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="504" font-weight="700" font-size="24" fill="#ffffff" text-anchor="start" data-max="296">03   本机计算</text>
+<text x="56" y="535" font-weight="600" font-size="18" fill="#98f0d3" text-anchor="start" data-max="296">Python 统计工具</text>
+<text x="364" y="504" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">校验方案，逐步计算统计量，生成表格和图形。</text>
+<text x="364" y="534" font-weight="400" font-size="19" fill="#ecf8fe" text-anchor="start" data-max="618">先核对数值和警告，再查看可选的模型解读。</text>
+<path d="M520 559V597" stroke="#537282" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="32" y="600" width="976" height="94" rx="15" fill="white" stroke="#d5e2e5" stroke-width="1.5"/>
+<text x="56" y="639" font-weight="700" font-size="24" fill="#102d42" text-anchor="start" data-max="296">04   审阅与导出</text>
+<text x="56" y="670" font-weight="600" font-size="18" fill="#00685b" text-anchor="start" data-max="296">Word   /   PDF   /   Markdown</text>
+<text x="364" y="639" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">按原表和报告轮次下载结果。</text>
+<text x="364" y="669" font-weight="400" font-size="19" fill="#385667" text-anchor="start" data-max="618">确认交付后可开始下一轮，或调整方案重新分析。</text>
+<text x="520" y="728" font-weight="600" font-size="18" fill="#00685b" text-anchor="middle" data-max="970">试用样例  ·  cohort.csv 的 value 列共 6 个观测值，均值为 4。</text>
+</svg>
