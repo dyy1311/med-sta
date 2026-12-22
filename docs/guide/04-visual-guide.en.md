@@ -26,6 +26,10 @@ Click **添加到工作链** (add to chain) after each step. The pencil edits a 
 
 Select **执行工作链** (run chain). Download each CSV to verify the results. The cleaned table has six rows and a mean of 4.0. Group A averages 2.5 and group B averages 5.5, so A minus B is −3.0. Counting the duplicate would give −3.25.
 
+**Offline cross-check.** Use the original six rows without the extra copy. In **工具装配** (tool builder), run only the summary of `value`. The screenshot shows this separate run. The count is 6 and the mean and median are both 4.0. Compare these values with step two of the chain.
+
+[![Offline summary table for the unmodified six-row CSV in the Chinese interface](figures/offline-result.png)](figures/offline-result.png)
+
 ## 3. Test selection for two groups
 
 For this example, select independent samples and automatic method selection. MedSta [checks normality within groups and compares the two variances with an F test](../../backend/src/medsta/stats/methods.py). Levene’s test is also available as a separate tool. For paired data, check the row order within each group before running the analysis. MedSta aligns observations by position, drops incomplete pairs, and checks the differences.
@@ -51,6 +55,12 @@ In chat, the model proposes a plan. The application checks the columns, paramete
 A session can contain several tables. Each run uses one table. To export an earlier result, select its source table and report round. The [regression test](../../backend/tests/test_report_origin.py) checks that the same report ID still returns the original table and plot after a switch and restart.
 
 [![Reports and source tables](figures/07-reports.en.svg)](figures/07-reports.en.svg)
+
+### Checking an earlier report after a table switch
+
+1. Analyze `value` in `first.csv`. Record its `report_id` and save the histogram.
+2. In the same session, switch to `second.csv` and analyze `age`. Verify that the plots differ.
+3. Restart the service and export by the first report ID. The Markdown should name `first.csv`, the CSV should include `value` and the PNG should have the same SHA-256 digest as the original. Without an ID, this test returns the latest report from `second.csv`.
 
 ## 6. Uploading to a new session
 

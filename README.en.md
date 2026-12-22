@@ -4,13 +4,19 @@
 
 [![CI](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml/badge.svg?branch=release%2Fv0.3.2)](https://github.com/dyy1311/med-sta/actions/workflows/ci.yml)
 
-MedSta is a local web app for statistical analysis. The interface and generated interpretations are in Chinese. This guide pairs button labels with their English meanings. Upload a CSV or Excel file, then build a chain of tools or ask a model to draft a plan for review. Python computes the statistics and produces tables and charts. Chat plans can also include a Chinese interpretation based on the results.
+MedSta is a local web app for statistical analysis. Upload one CSV or Excel table, then build a workflow from **28 tools** or review a plan drafted by a model. In both modes, local Python code computes the statistics and produces tables and charts. The interface and generated interpretations are in Chinese.
 
-MedSta helps researchers, analysts and students work with one table at a time. It supports data cleaning and quality checks, descriptive statistics, group comparisons, categorical analysis, correlation and regression, time series, survival analysis and imputation. See the [product guide](docs/guide/02-user-guide.en.md) for the full list.
+[Run it locally](#run-it-locally) · [Get the six-row CSV](frontend/e2e/fixtures/cohort.csv) · [From import to export](docs/guide/figures/01-workflow.en.svg) · [Browse all 28 tools](docs/guide/figures/03-tools.en.svg)
 
-MedSta supports exploratory analysis. It does not join tables for modeling, train deep learning models or connect directly to external databases. A plan can record an estimand. Researchers remain responsible for preregistration and protocol finalization.
+## Review a plan before running it
 
-[![From a table to an analysis report](docs/guide/figures/01-workflow.en.svg)](docs/guide/figures/01-workflow.en.svg)
+> Describe the distribution of `value`, then compare groups A and B.
+
+This example uses six synthetic rows and a mock model. The left pane shows the proposed steps, the middle pane shows column types and the right pane lets you edit a chain manually. Check the outcome (`value`), grouping column (`group`) and whether observations are paired before running the plan.
+
+[![Chinese plan review screen with summary statistics, a two-group comparison, the data profile and the tool builder](docs/guide/figures/plan-review.png)](docs/guide/figures/plan-review.png)
+
+MedSta supports exploratory analysis of one table at a time, including cleaning and quality checks, summaries, group comparisons, categorical analysis, correlation and regression, time series, survival analysis and imputation. It does not join tables for modeling, train deep learning models or connect directly to databases. Researchers remain responsible for preregistration and finalizing protocols. See the [product guide](docs/guide/02-user-guide.en.md).
 
 ## Choose a mode
 
@@ -30,11 +36,22 @@ One installation supports both modes. Start offline and add a model later withou
 
 ## Build a chain from 28 tools
 
-Select **工具装配** (tool builder) to add, edit and reorder steps. In this example, the last row of the six-row CSV appears twice. Remove the duplicate, summarize `value`, then compare groups A and B on the cleaned table. Save the chain as a template to repeat the analysis.
+**Did later steps use the cleaned table?** Copy the [six-row CSV](frontend/e2e/fixtures/cohort.csv) and append `B,6.5,43` once. In **工具装配** (tool builder), add whole-row deduplication, summary statistics and a two-group comparison, in that order. In real data, check subject and visit identifiers first to avoid removing repeated measurements.
 
 [![Deduplication, summary statistics and group comparison](docs/guide/figures/04-chain.en.svg)](docs/guide/figures/04-chain.en.svg)
 
-[Browse all 28 tools](docs/guide/figures/03-tools.en.svg) · [Reproduce the example](docs/guide/04-visual-guide.en.md) · [How MedSta selects a test](docs/guide/figures/05-tests.en.svg)
+| Input for `value` | Rows | Mean A | Mean B | Difference (A − B) |
+|---|---:|---:|---:|---:|
+| With the extra copy | 7 | 2.50 | 5.75 | −3.25 |
+| After whole-row deduplication | 6 | 2.50 | 5.50 | −3.00 |
+
+Download the CSV from each step. The summary should show six observations and a mean of 4.00. The group comparison should use the same six rows. Six tools can pass a new table to later steps. Inspect individual outputs, edit or reorder steps, and save the chain as a template.
+
+**Method checks.** A third group blocks a two-group comparison. An ordinal outcome triggers a warning. Paired analyses match rows by position within each group, so verify the pairing first.
+
+**Report provenance.** After switching tables in a session, select the original table and report round for export. Use `report_id` to check the source, result column and plot against the earlier analysis.
+
+[Reproduce the three steps](docs/guide/04-visual-guide.en.md#2-a-three-step-chain) · [Test selection](docs/guide/figures/05-tests.en.svg) · [Check a report’s source](docs/guide/04-visual-guide.en.md#5-reports-and-source-tables) · [New session uploads](docs/guide/04-visual-guide.en.md#6-uploading-to-a-new-session)
 
 ## Run it locally
 
